@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Theo dõi thu thập tin IT</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>IT Market<span class="brand-subtitle">Thu thập tuyển dụng</span></span>
+    </a>
+    <nav aria-label="Điều hướng">
+      <a href="#overview" class="current" aria-current="location"><b aria-hidden="true">◈</b> Tổng quan</a>
+      <a href="#source-panel"><b aria-hidden="true">≡</b> Nguồn dữ liệu</a>
+      <a href="#activity"><b aria-hidden="true">↳</b> Nhật ký</a>
+    </nav>
+    <p class="sidebar-note"><span class="dot" aria-hidden="true"></span> Chạy trên máy của bạn</p>
+  </aside>
+  <main id="overview">
+    <header class="topbar">
+      <span>Thu thập dữ liệu</span>
+      <span class="connection" id="connection" role="status"><span class="dot" aria-hidden="true"></span> Đang kết nối</span>
+    </header>
+    <div class="workspace">
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <h1 id="page-title">Theo dõi thu thập tin IT</h1>
+          <p>Chọn nguồn và xem tiến độ khi tool đang chạy.</p>
+        </div>
+        <a class="button secondary" id="download" href="/api/download" download hidden>↓ Tải CSV</a>
+      </section>
+
+      <section class="metrics" aria-label="Số liệu phiên thu thập">
+        <article><span>Tin IT thu được</span><strong id="jobs-count">0</strong><span id="job-target" hidden></span></article>
+        <article><span>Tin có kỹ năng</span><strong id="skills-count">0</strong></article>
+        <article><span>Tin có lương công bố</span><strong id="salary-count">0</strong></article>
+        <article><span>Nguồn hoàn tất</span><strong id="source-count">—</strong></article>
+      </section>
+
+      <div class="layout">
+        <section class="panel configuration" aria-labelledby="config-title">
+          <div class="panel-heading"><h2 id="config-title">Thiết lập lượt cào</h2><span id="run-badge" class="badge" role="status">Chưa chạy</span></div>
+          <form id="crawl-form">
+            <div class="fields">
+              <label class="keyword">Từ khóa<input name="query" maxlength="200" placeholder="VD: backend developer"></label>
+              <label>Địa điểm<select name="city">
+                <option value="">Tất cả</option><option value="hcm">TP. Hồ Chí Minh</option>
+                <option value="hanoi">Hà Nội</option><option value="da-nang">Đà Nẵng</option>
+                <option value="hai-phong">Hải Phòng</option><option value="binh-duong">Bình Dương</option>
+                <option value="bac-ninh">Bắc Ninh</option><option value="remote">Từ xa</option>
+              </select></label>
+              <label>Số trang tối đa<input name="pages" type="number" min="1" step="1" value="3" required></label>
+              <label class="days">Tin trong (ngày)<input name="days" type="number" min="1" max="90" step="1" placeholder="Tất cả"></label>
+              <label>Dừng khi đủ số tin<input name="target" type="number" min="1" step="1" placeholder="VD: 1000"></label>
+            </div>
+            <div class="form-footer">
+              <button id="start" type="submit" disabled><span aria-hidden="true">▶</span> Bắt đầu cào</button>
+              <button id="stop" type="button" class="secondary" hidden>Dừng</button>
+              <p class="error" id="form-error" role="alert" hidden></p>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel sources" id="source-panel" aria-labelledby="sources-title">
+          <div class="panel-heading"><h2 id="sources-title">Nguồn dữ liệu</h2></div>
+          <ul class="source-list" id="sources" aria-label="Chọn nguồn cho lượt cào">
+            <li class="empty">Đang tải nguồn…</li>
+          </ul>
+        </section>
+
+        <section class="panel latest" aria-labelledby="latest-title">
+          <div class="panel-heading"><h2 id="latest-title">Tin vừa thu được</h2><span class="hint">Tối đa 10 tin</span></div>
+          <ul id="latest" class="latest-list"><li class="empty">Tin mới sẽ xuất hiện tại đây.</li></ul>
+        </section>
+
+        <section class="panel activity" id="activity" aria-labelledby="activity-title">
+          <div class="panel-heading"><h2 id="activity-title">Nhật ký</h2><span class="hint" id="updated">Chờ cập nhật</span></div>
+          <ol id="log" class="log-list"><li class="empty">Nhật ký sẽ xuất hiện khi bắt đầu.</li></ol>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
