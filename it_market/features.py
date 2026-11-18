@@ -13,24 +13,31 @@ FEATURE_COLUMNS = (
 )
 
 
-def archive_rows(job_ids):
-    if not job_ids or not vietjobs.PATH.is_file():
+def archive_rows(jobs):
+    remaining = {str(job["job_id"]): job for job in jobs if job["source"] == vietjobs.LABEL}
+    if not remaining or not vietjobs.PATH.is_file():
         return {}
-    remaining = set(job_ids)
     rows = {}
     for raw in vietjobs.read_snapshot(lambda: None):
         identifier = vietjobs.job_id(raw["job_title"] or "", raw["location"] or "",
                                     raw["description"] or "", raw.get("requirements_text") or "")
-        if identifier in remaining:
+        job = remaining.get(identifier)
+        if job is None:
+            continue
+        rows.setdefault(identifier, raw)
+        salary = vietjobs.monthly_salary(raw.get("salary")) or {}
+        matches_salary = all(job.get("salary_" + field) == salary.get(field)
+                             for field in ("min", "max", "currency", "period"))
+        if matches_salary and (raw.get("experience_required") or None) == job.get("experience_raw"):
             rows[identifier] = raw
-            remaining.remove(identifier)
+            del remaining[identifier]
             if not remaining:
                 break
     return rows
 
 
 def extract_features(jobs):
-    archive = archive_rows({str(job["job_id"]) for job in jobs if job["source"] == vietjobs.LABEL})
+    archive = archive_rows(jobs)
     for job in jobs:
         row = {field: job.get(field) for field in FEATURE_COLUMNS}
         row["skills"] = normalize_skills(row["skills"])

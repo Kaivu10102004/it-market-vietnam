@@ -2,6 +2,9 @@
 
 Tool Python thu thập tin IT đang mở tại Việt Nam. Dữ liệu từ các nguồn được đưa về một cấu trúc CSV, giữ tên nguồn và liên kết gốc của từng tin.
 
+- [CSV dữ liệu đã trích xuất](data/job-features.csv)
+- [Báo cáo phân tích thị trường tuyển dụng IT](BAO_CAO_PHAN_TICH.md)
+
 ## Mở giao diện theo dõi
 
 Cần Python 3.10 trở lên và kết nối Internet. Mọi thư viện dùng trong tool đều có sẵn trong Python.
