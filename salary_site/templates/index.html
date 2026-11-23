@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Khám phá dữ liệu tuyển dụng IT Việt Nam và ước lượng lương từ CV.">
+<title>IT Market — Thị trường tuyển dụng IT Việt Nam</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Đến nội dung</a>
+<header class="top wrap">
+  <a class="brand" href="#"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>IT Market<span class="brand-dot">.</span></a>
+  <nav aria-label="Điều hướng"><a href="#bao-cao">Báo cáo</a><a class="pill dark" href="#uoc-luong">Ước lượng lương</a></nav>
+</header>
+<main id="main">
+<section class="hero wrap" aria-labelledby="hero-title">
+  <div class="hero-body">
+    <p class="eyebrow">THỊ TRƯỜNG TUYỂN DỤNG IT VIỆT NAM</p>
+    <h1 id="hero-title">Đọc thị trường.<br><span>Ước lượng lương.</span></h1>
+    <p>Khám phá kỹ năng doanh nghiệp đang tìm kiếm và tham khảo khoảng lương đăng tuyển theo hồ sơ của bạn.</p>
+    <div class="actions"><a class="pill lime" href="#uoc-luong">Tải CV để ước lượng</a><a class="pill outline" href="#bao-cao">Xem báo cáo</a></div>
+  </div>
+  <div class="hero-data">
+    <p class="eyebrow">DỮ LIỆU NGHIÊN CỨU</p>
+    <strong>{{ raw_size|vi }}</strong><span>tin tuyển dụng ban đầu</span>
+    <div class="hero-sample"><span>{{ source_counts[0]|vi }} · VietJobs sau làm sạch</span><span>{{ (source_counts[1:]|sum)|vi }} · các nguồn khác sau làm sạch</span></div>
+  </div>
+</section>
+<section class="wrap report section" id="bao-cao" aria-labelledby="report-title">
+  <div class="section-head"><div><p class="eyebrow">BÁO CÁO IT4930 · HUST</p><h2 id="report-title">Từ tin tuyển dụng<br>đến dữ liệu.</h2></div>
+  <p>Nhóm phân tích kỹ năng theo vị trí và thử dự đoán lương công bố từ thông tin tuyển dụng tại Việt Nam.</p></div>
+  <div class="stats">
+    <article><strong>{{ skill_sample|vi }}</strong><p>Tin IT có thông tin kỹ năng</p></article>
+    <article><strong>{{ python_rate|vi(1) }}%</strong><p>Số tin có kỹ năng nhắc đến Python</p></article>
+    <article><strong>{{ salary_sample|vi }}</strong><p>Tin dùng cho bài toán dự đoán lương</p></article>
+  </div>
+  {% if has_report %}<div class="actions"><a href="/bao-cao.pdf" target="_blank" rel="noopener" class="pill dark">Mở báo cáo PDF</a><a href="/bao-cao.pdf" download class="pill light">Tải PDF</a></div>{% else %}<p>Bản PDF chưa có trên máy chủ.</p>{% endif %}
+  {% include "report_charts.html" %}
+</section>
+<section class="estimator section" id="uoc-luong" aria-labelledby="estimate-title">
+  <div class="wrap estimate-grid">
+    <div class="intro">
+      <p class="eyebrow">CÔNG CỤ ƯỚC LƯỢNG</p>
+      <h2 id="estimate-title">Khoảng lương theo hồ sơ của bạn.</h2>
+      <p>Tải CV, kiểm tra thông tin gợi ý và xem mức lương mà mô hình ước lượng cho vị trí bạn quan tâm.</p>
+      <p class="note">CV được đọc trong phiên xử lý và không được lưu. Kết quả tham khảo mức lương đăng tuyển trong mẫu nghiên cứu.</p>
+    </div>
+    <div class="panel">
+      <form id="upload-form">
+        <label class="drop" for="cv"><strong>Chọn hoặc kéo CV vào đây</strong><span id="filename">PDF, DOCX hoặc TXT · Tối đa 5 MB</span></label>
+        <input id="cv" name="cv" class="visually-hidden" type="file" accept=".pdf,.docx,.txt">
+        <button class="pill dark" id="read" type="submit">Đọc thông tin CV</button>
+        <p id="upload-status" class="status" role="status"></p>
+      </form>
+      <form id="profile">
+        <h3>Thông tin dùng để ước lượng</h3>
+        <label>Chức danh<input name="title" maxlength="120" placeholder="Ví dụ Backend Developer" required></label>
+        <div class="fields">
+          <label>Nhóm vị trí<select name="role" required><option value="">Chọn vị trí</option>{% for role in roles %}<option>{{ role }}</option>{% endfor %}</select></label>
+          <label>Thành phố<select name="city" required><option value="">Chọn thành phố</option>{% for city in cities %}<option>{{ city }}</option>{% endfor %}</select></label>
+          <label>Cấp bậc<select name="level" required>{% for level in levels %}<option{% if level == "Không nêu" %} selected{% endif %}>{{ level }}</option>{% endfor %}</select></label>
+          <label>Số năm kinh nghiệm<input name="years" type="number" min="0" max="50" step="0.1" required placeholder="Ví dụ 2"></label>
+        </div>
+        <fieldset><legend>Kỹ năng</legend>
+          <label class="visually-hidden" for="skill-search">Lọc kỹ năng</label>
+          <input type="search" id="skill-search" placeholder="Tìm kỹ năng">
+          <p id="skill-count" class="muted" aria-live="polite">0 kỹ năng đã chọn</p>
+          <div class="skills">{% for skill in skills %}<label class="chip"><input type="checkbox" name="skills" value="{{ skill }}"><span>{{ skill }}</span></label>{% endfor %}</div>
+        </fieldset>
+        <button class="pill lime" id="predict" type="submit">Xem mức lương ước lượng</button>
+        <p id="prediction-status" class="status" role="status"></p>
+      </form>
+      <section id="result" class="result" hidden tabindex="-1" aria-labelledby="result-title">
+        <h3 id="result-title">Lương đăng tuyển ước lượng</h3>
+        <p><strong id="point"></strong> triệu đồng/tháng</p>
+        <p>Khoảng tham khảo <strong id="range"></strong> triệu đồng/tháng</p>
+      </section>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="wrap footer"><span>IT Market</span><span>Nhập môn Khoa học dữ liệu · Đại học Bách khoa Hà Nội</span></footer>
+</body>
+</html>

@@ -1,0 +1,69 @@
+{% macro bars(rows, limit, unit, digits=0) %}
+<ul class="bar-chart">
+  {% for row in rows %}
+  <li>
+    <span class="bar-label">{{ row.label }}{% if row.count is defined %}<small>{{ row.count|vi }} tin</small>{% endif %}</span>
+    <span class="bar-track" aria-hidden="true"><span class="bar-fill{% if row.selected %} highlight{% endif %}" style="--size:{{ row.value / limit * 100 }}%"></span></span>
+    <strong>{{ row.value|vi(digits) }} <span>{{ unit }}</span></strong>
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+<div class="report-charts" id="bieu-do">
+  <article class="chart-card">
+    <div class="chart-head">
+      <div>
+        <h3>Kỹ năng được nhắc đến nhiều nhất</h3>
+        <p>{{ skill_count|vi }} tin IT có thông tin kỹ năng trong nhóm đang xem.</p>
+      </div>
+      <form class="chart-filter" action="/#bieu-do" method="get">
+        <label for="skill-role">Nhóm vị trí</label>
+        <div><select id="skill-role" name="skill_role">
+          <option value="">Tất cả vị trí</option>
+          {% for role in skill_roles %}<option{% if role == skill_role %} selected{% endif %}>{{ role }}</option>{% endfor %}
+        </select><button class="pill light" type="submit">Lọc</button></div>
+      </form>
+    </div>
+    {% if skill_count < 30 %}<p class="chart-note">Nhóm này có dưới 30 tin. Tỷ lệ có thể thay đổi nhiều nếu bổ sung dữ liệu.</p>{% endif %}
+    <ul class="chart-legend" aria-label="Nguồn dữ liệu">
+      <li><span class="swatch"></span>VietJobs 2025</li><li><span class="swatch recent"></span>Thu thập trực tiếp 2026</li>{% if imported_count %}<li><span class="swatch imported"></span>Vn-IT-Job</li>{% endif %}{% if board_count %}<li><span class="swatch board"></span>JobsGO / CareerViet / 123job</li>{% endif %}{% if tinix_count %}<li><span class="swatch tinix"></span>TiniX 2022–2026</li>{% endif %}
+    </ul>
+    <ul class="bar-chart skills-chart">
+      {% for row in top_skills %}
+      <li>
+        <span class="bar-label">{{ row.label }}</span>
+        <span class="bar-track" aria-hidden="true">
+          {% for segment in row.segments %}<span class="bar-fill{% if loop.index == 2 %} recent{% elif loop.index == 3 %} imported{% elif loop.index == 4 %} board{% elif loop.index == 5 %} tinix{% endif %}" style="--size:{{ segment.width }}%"></span>{% endfor %}
+        </span>
+        <strong>{{ row.count|vi }} tin <span>· {{ row.rate|vi(1) }}%</span></strong>
+        <small class="source-counts">{{ row.segments[0].count|vi }} VietJobs · {{ row.segments[1].count|vi }} trực tiếp{% if imported_count %} · {{ row.segments[2].count|vi }} Vn-IT-Job{% endif %}{% if board_count %} · {{ row.segments[3].count|vi }} JobsGO / CareerViet / 123job{% endif %}{% if tinix_count %} · {{ row.segments[4].count|vi }} TiniX{% endif %}</small>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="chart-note">Mỗi kỹ năng được tính một lần mỗi tin. Tỷ lệ dùng tổng số tin có thông tin kỹ năng trong nhóm đang xem.</p>
+  </article>
+
+  <div class="salary-charts">
+    <article class="chart-card">
+      <h3>Phân bố lương đăng tuyển</h3>
+      <p>Số tin theo mức lương trung điểm, tính bằng triệu đồng/tháng.</p>
+      {{ bars(salary_hist, salary_hist|map(attribute='value')|max or 1, 'tin') }}
+    </article>
+    <article class="chart-card">
+      <h3>Lương theo kinh nghiệm</h3>
+      <p>Trung vị lương đăng tuyển theo số năm kinh nghiệm tối thiểu.</p>
+      {{ bars(experience_salary, experience_salary|map(attribute='value')|max or 1, 'triệu/tháng', 1) }}
+      <p class="chart-note">¹ Gồm các tin yêu cầu trên 0 và dưới 2 năm. Hai biểu đồ lương dùng {{ salary_sample|vi }} tin có đủ khoảng lương và thông tin kinh nghiệm.</p>
+      <p class="chart-note">Theo nguồn: {% for name, count in salary_by_source %}{{ name }} {{ count|vi }}{% if not loop.last %} · {% endif %}{% endfor %}.</p>
+    </article>
+  </div>
+
+  {% if model_mae %}
+  <article class="chart-card">
+    <h3>Sai số dự đoán theo mô hình</h3>
+    <p>Sai số tuyệt đối trung bình (MAE) trên 90 tin kiểm tra của báo cáo IT4930, với cấu hình có thêm từ trong chức danh. {% if imported_count %}Bảng này dùng mẫu gốc trước khi ghép các nguồn bổ sung.{% endif %}</p>
+    {{ bars(model_mae, model_mae|map(attribute='value')|max or 1, 'triệu/tháng', 2) }}
+    <p class="chart-note">Thanh ngắn hơn tương ứng với sai số thấp hơn. Màu xanh sáng đánh dấu Random Forest, mô hình dùng để ước lượng từ CV.</p>
+  </article>
+  {% endif %}
+</div>

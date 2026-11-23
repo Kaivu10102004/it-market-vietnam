@@ -1,0 +1,187 @@
+"""Website báo cáo và dự đoán lương từ thông tin tuyển dụng."""
+import io
+import math
+import re
+import sys
+import zipfile
+from collections import Counter
+from pathlib import Path
+from threading import Lock
+
+import pandas as pd
+from docx import Document
+from flask import Flask, jsonify, render_template, request, send_file
+from pypdf import PdfReader
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "analysis"))
+
+from model import SalaryModel, build_dataset
+from preprocess import DEFAULT_CSV, SKILL_ALIASES, detect_cities, guess_level, run_pipeline, strip_accents
+
+from report_charts import SOURCES, model_chart, salary_charts, skill_chart
+
+REPORT = ROOT / "Báo cáo IT4930 - Thị trường tuyển dụng IT Việt Nam.pdf"
+MAX_FILE = 5 * 1024 * 1024
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = MAX_FILE + 64 * 1024
+raw_jobs = pd.read_csv(DEFAULT_CSV)
+clean, _ = run_pipeline(raw_jobs)
+training_data = build_dataset(clean)
+salary_by_source = list(training_data.source_group.value_counts().items())
+roles = sorted(training_data.role.unique())
+skill_jobs = clean[clean.is_it & clean.skills.map(len).gt(0)]
+skill_roles = sorted(skill_jobs.role.unique())
+python_rate = 100 * skill_jobs.skills.map(lambda skills: "python" in skills).sum() / max(1, len(skill_jobs))
+source_counts = [int(clean.source_group.eq(source).sum()) for source in SOURCES]
+salary_hist, experience_salary = salary_charts(training_data)
+model_mae = model_chart(ROOT / "analysis" / "results")
+
+
+cities = sorted(training_data.city.unique())
+levels = sorted(training_data.level.unique())
+counts = Counter(skill for skills in training_data.skills for skill in skills)
+vocabulary = sorted(skill for skill, count in counts.items() if count >= 8)
+skill_aliases = {**{skill: skill for skill in vocabulary}, **SKILL_ALIASES}
+skill_patterns = {
+    skill: re.compile(r"(?<![\w+#.])" + re.escape(strip_accents(skill)).replace(r"\-", r"[-\s]+") + r"(?![\w+#])")
+    for skill in skill_aliases
+}
+model = None
+model_lock = Lock()
+
+ROLE_HINTS = {
+    "Data / AI": r"data scientist|data analyst|data engineer|machine learning|ky su du lieu|phan tich du lieu",
+    "Backend": r"back[ -]?end", "Frontend": r"front[ -]?end",
+    "Full Stack": r"full[ -]?stack", "DevOps / Cloud": r"devops|cloud engineer|site reliability",
+    "QA / Testing": r"\bqa\b|tester|kiem thu", "Mobile": r"mobile developer|ios developer|android developer",
+    "Software Engineering": r"software engineer|software developer|lap trinh vien|ky su phan mem",
+}
+
+
+def extract_text(file):
+    raw = file.stream.read(MAX_FILE + 1)
+    if len(raw) > MAX_FILE:
+        raise ValueError("CV vượt quá 5 MB.")
+    ext = Path(file.filename).suffix.lower()
+    if ext == ".txt":
+        return raw.decode("utf-8-sig")
+    if ext == ".pdf":
+        pdf = PdfReader(io.BytesIO(raw))
+        if pdf.is_encrypted or len(pdf.pages) > 15:
+            raise ValueError("Hãy chọn PDF không khóa và tối đa 15 trang.")
+        return "\n".join(page.extract_text() or "" for page in pdf.pages)
+    if ext == ".docx":
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            if sum(item.file_size for item in archive.infolist()) > 30 * 1024 * 1024:
+                raise ValueError("Nội dung DOCX quá lớn.")
+        doc = Document(io.BytesIO(raw))
+        paragraphs = [p.text for p in doc.paragraphs]
+        paragraphs.extend(cell.text for table in doc.tables for row in table.rows for cell in row.cells)
+        return "\n".join(paragraphs)
+    raise ValueError("Chọn tệp PDF, DOCX hoặc TXT.")
+
+
+def suggest_profile(content):
+    lines = [line.strip() for line in content.splitlines() if line.strip()]
+    title, role = "", ""
+    for line in lines[:30]:
+        if len(line) > 90:
+            continue
+        hint = next((key for key, rule in ROLE_HINTS.items() if re.search(rule, strip_accents(line))), "")
+        if hint in roles:
+            title, role = line, hint
+            break
+    normalized = strip_accents(content)
+    exp = re.search(r"(\d{1,2}(?:[.,]\d+)?)\s*\+?\s*(?:nam|years?)\s+(?:of\s+)?(?:kinh nghiem|experience)", normalized)
+    skills = set()
+    for term, pattern in skill_patterns.items():
+        if pattern.search(normalized):
+            aliases = skill_aliases[term]
+            skills.update(aliases if isinstance(aliases, list) else [aliases])
+    places = detect_cities(content[:2500])
+    return {
+        "title": title, "role": role,
+        "city": next((place for place in places if place in cities and place != "Khác"), ""),
+        "level": guess_level(title),
+        "years": float(exp[1].replace(",", ".")) if exp and float(exp[1].replace(",", ".")) <= 50 else None,
+        "skills": sorted(skills.intersection(vocabulary)),
+    }
+
+
+@app.template_filter("vi")
+def vietnamese_number(value, digits=0):
+    return f"{value:,.{digits}f}".translate(str.maketrans(",.", ".,"))
+
+
+@app.get("/")
+def index():
+    role = request.args.get("skill_role", "")
+    if role not in skill_roles:
+        role = ""
+    skill_count, top_skills = skill_chart(skill_jobs, role)
+    return render_template(
+        "index.html", roles=roles, cities=cities, levels=levels, skills=vocabulary,
+        has_report=REPORT.is_file(), skill_role=role, skill_roles=skill_roles,
+        skill_count=skill_count, top_skills=top_skills, salary_hist=salary_hist,
+        experience_salary=experience_salary, model_mae=model_mae,
+        salary_sample=len(training_data), skill_sample=len(skill_jobs),
+        salary_by_source=salary_by_source,
+        raw_size=len(raw_jobs), python_rate=python_rate, source_counts=source_counts,
+        imported_count=source_counts[2], board_count=source_counts[3], tinix_count=source_counts[4],
+    )
+
+
+@app.get("/bao-cao.pdf")
+def report():
+    if not REPORT.is_file():
+        return "Chưa có tệp báo cáo.", 404
+    return send_file(REPORT, mimetype="application/pdf", download_name=REPORT.name)
+
+
+@app.errorhandler(413)
+def too_large(_):
+    return jsonify(error="CV vượt quá 5 MB."), 413
+
+
+@app.post("/api/cv")
+def read_cv():
+    file = request.files.get("cv")
+    if not file or not file.filename:
+        return jsonify(error="Hãy chọn một tệp CV."), 400
+    try:
+        content = extract_text(file).strip()
+    except (ValueError, UnicodeError) as err:
+        return jsonify(error=str(err) if type(err) is ValueError else "Hãy lưu tệp TXT theo mã UTF-8."), 400
+    except Exception:
+        return jsonify(error="Không đọc được tệp. Hãy kiểm tra định dạng hoặc thử tệp khác."), 422
+    if len(content) < 15:
+        return jsonify(error="Không tìm thấy văn bản trong tệp. Hãy thử CV có thể bôi đen văn bản hoặc nhập thông tin bên dưới."), 422
+    return jsonify(suggest_profile(content[:100_000]))
+
+
+@app.post("/api/luong")
+def estimate():
+    global model
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Thông tin hồ sơ không hợp lệ."), 400
+    try:
+        years = float(data.get("years"))
+    except (ValueError, TypeError, OverflowError):
+        return jsonify(error="Điền số năm kinh nghiệm hợp lệ."), 400
+    title, role, city, level, skills = (data.get(key) for key in ("title", "role", "city", "level", "skills"))
+    if (not isinstance(title, str) or not title.strip() or len(title) > 120
+            or role not in roles or city not in cities or level not in levels
+            or not math.isfinite(years) or not 0 <= years <= 50
+            or not isinstance(skills, list) or any(skill not in vocabulary for skill in skills)):
+        return jsonify(error="Kiểm tra chức danh, vị trí, thành phố, cấp bậc và kỹ năng."), 400
+    with model_lock:
+        if model is None:
+            model = SalaryModel(training_data, "rf", use_title=True)
+    point, low, high = model.predict(role, city, level, years, sorted(set(skills)), title.strip())
+    return jsonify(estimate=round(point, 1), low=round(low, 1), high=round(high, 1))
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8766)

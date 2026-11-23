@@ -227,7 +227,11 @@ def run_pipeline(raw):
     both = df["salary_min_vnd_month"].notna() & df["salary_max_vnd_month"].notna()
     df["salary_mid_trieu"] = ((df["salary_min_vnd_month"] + df["salary_max_vnd_month"]) / 2 / 1e6).where(both)
     df["is_it"] = df["role"].notna()
-    df["source_group"] = df["source"].map(lambda s: "VietJobs 2025" if str(s).startswith("VietJobs") else "Tool cào 2026")
+    df["source_group"] = "Tool cào 2026"
+    df.loc[df["source"].str.startswith("VietJobs", na=False), "source_group"] = "VietJobs 2025"
+    df.loc[df["source"].str.endswith("(Vn-IT-Job)", na=False), "source_group"] = "Vn-IT-Job"
+    df.loc[df["source"].isin(["JobsGO", "CareerViet", "123job"]), "source_group"] = "JobsGO / CareerViet / 123job"
+    df.loc[df["source"].str.startswith("TiniX ", na=False), "source_group"] = "TiniX 2022–2026"
     steps.append({"Bước": "4. Tạo cột mới", "Số dòng": len(df),
                   "Ghi chú": "cities/city, level, exp_bucket, salary_mid_trieu, is_it, source_group"})
 
@@ -240,7 +244,8 @@ def run_pipeline(raw):
     })
 
     alias_table = pd.DataFrame(
-        [{"Viết trong dữ liệu": a, "Chuẩn hóa thành": b, "Số lần": n} for (a, b), n in alias_counter.items()]
+        [{"Viết trong dữ liệu": a, "Chuẩn hóa thành": b, "Số lần": n} for (a, b), n in alias_counter.items()],
+        columns=["Viết trong dữ liệu", "Chuẩn hóa thành", "Số lần"],
     ).sort_values("Số lần", ascending=False).reset_index(drop=True)
 
     cols = ["job_id", "source", "source_group", "title", "role", "is_it", "level", "company", "location",

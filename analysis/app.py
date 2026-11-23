@@ -231,8 +231,8 @@ def page_salary():
     c[1].metric("Train / Test", f"{len(res['train'])} / {len(res['test'])}")
     c[2].metric("Lương trung vị", f"{data.salary_mid_trieu.median():.1f} triệu")
     c[3].metric("Mô hình tốt nhất theo CV", ml.MODEL_LABELS[best])
-    st.info("Dữ liệu lương gần như toàn bộ từ VietJobs 2025 (TopCV). Mô hình phản ánh thị trường trong mẫu này, "
-            "chưa kiểm chứng trên tin mới. Chia train/test một lần, test chỉ dùng để báo cáo cuối.")
+    salary_sources = ", ".join(f"{name} ({count} tin)" for name, count in data.source_group.value_counts().items())
+    st.info(f"Mẫu lương theo nguồn: {salary_sources}. Tập kiểm tra dùng để đánh giá mô hình.")
 
     tabs = st.tabs(["Dữ liệu", "So sánh mô hình", "Overfitting", "Kết quả trên test", "Kỹ năng và lương", "Thử dự đoán"])
 
