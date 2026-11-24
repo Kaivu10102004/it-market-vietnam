@@ -244,9 +244,8 @@ vai trò ngoài phạm vi và giữ tin có địa điểm nhận diện đượ
 Luôn lưu lại nguồn, ID và trang của Dataset Viewer. Kỹ năng được trích
 từ yêu cầu hoặc mô tả nếu có. Trường thiếu được giữ trống.
 
-Bản ghép 10.000 dòng giữ nguyên 3.075 dòng trước đó và thêm 6.925 tin.
-Tập chính ưu tiên tin có đủ lương và kinh nghiệm rồi lấy thêm tin để khảo
-sát vị trí và kỹ năng. Các mức lương có kỳ trả mơ hồ ở hai đầu phân bố
-được giữ nguyên văn và bỏ khỏi cột lương chuẩn hóa. Sau tiền xử lý có
-8.883 tin được xếp nhóm IT và 5.326 tin đủ dữ liệu cho mô hình lương.
-Tập đánh giá riêng có 527 tin. Báo cáo PDF và bảng MAE thuộc mẫu đồ án gốc.
+Bộ phân tích hiện có 9.998 tin tuyển dụng. Các mức lương có kỳ trả mơ hồ
+ở hai đầu phân bố được giữ nguyên văn và bỏ khỏi cột lương chuẩn hóa.
+Sau tiền xử lý, có 8.882 tin thuộc nhóm IT và 5.325 tin đủ dữ liệu
+cho bài toán lương. Báo cáo PDF và biểu đồ MAE sử dụng 1.065 tin kiểm tra
+tách từ tập hồi quy. Tập đánh giá riêng có 527 tin.
