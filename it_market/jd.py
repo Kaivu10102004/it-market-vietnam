@@ -5,6 +5,23 @@ from html.parser import HTMLParser
 from .extract import NUMBER, fold, normalize_skills
 
 
+# Avoid bare "IT" and "AI", which collide with ordinary Vietnamese words.
+IT_SIGNALS = re.compile(
+    r"\b(?:it phan (?:mem|cung)|cong nghe thong tin|cntt|ky su it|it support|it helpdesk|"
+    r"it manager|it infrastructure|phan mem|lap trinh|quan tri (?:he thong|mang)|"
+    r"kiem thu phan mem|software (?:engineer|developer|testing|development|architect)|"
+    r"front[- ]?end|back[- ]?end|full[- ]?stack|devops|devsecops|"
+    r"data (?:engineer|analyst|scientist|warehouse|pipeline)|phan tich du lieu|"
+    r"machine learning|deep learning|tri tue nhan tao|ai engineer|generative ai|"
+    r"cyber[ -]?security|an ninh mang|an toan thong tin|cloud (?:engineer|computing)|"
+    r"python|javascript|typescript|java|golang|kotlin|flutter|android developer|ios developer|"
+    r"node\.?js|react\.?js|next\.?js|spring boot|django|fastapi|php|"
+    r"sql|mysql|postgresql|mongodb|redis|docker|kubernetes|terraform|"
+    r"linux|github|gitlab|aws|azure|rest(?:ful)? api|ci/cd|tcp/ip)\b"
+)
+
+
+
 class JobDescription(HTMLParser):
     def __init__(self):
         super().__init__()

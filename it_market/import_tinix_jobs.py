@@ -11,7 +11,7 @@ from .crawler import normalize_job
 from .extract import extract_role, fold, parse_listed_salary
 from .features import FEATURE_COLUMNS
 from .import_board_jobs import content_key, read_csv, write_merged
-from .jd import extract_description
+from .jd import IT_SIGNALS, extract_description
 
 VIEWER = "https://huggingface.co/datasets/tinixai/vietnamese-job-descriptions/viewer/default/train"
 
@@ -71,6 +71,43 @@ EXCLUDED_OCCUPATIONS = re.compile(
 )
 
 
+CONTEXTUAL_TITLES = (
+    ("IT Operations", r"\b(?:(?:nhan vien|chuyen vien|tro ly|ky thuat vien|ky su) it|"
+     r"it (?:assistant manager|administrator|officer|staff|operations)|"
+     r"(?:ky thuat vien|ky thuat) (?:may tinh|vi tinh)|quan tri web)\b"),
+    ("DevOps / Cloud", r"\b(?:site reliability engineer|cloud (?:architect|engineer)|"
+     r"co so ha tang cntt)\b"),
+    ("Data / AI", r"\b(?:data architect|business intelligence analyst|ky su cong nghe ai|"
+     r"intern ai|ai research engineer)\b"),
+    ("QA / Testing", r"\b(?:qa automation|automation qa|qa engineer|automation tester|"
+     r"manual tester)\b"),
+    ("Security", r"\b(?:cyber[ -]?security|it security|bao mat he thong cntt|"
+     r"quan tri mang va bao mat)\b"),
+    ("UI / UX", r"\b(?:ui[ /-]*ux|ux[ /-]*ui|ui designer|ux designer)\b"),
+    ("Mobile", r"\b(?:mobile architect|mobile applications development)\b"),
+    ("Game Development", r"\bgame designer\b"),
+    ("IT Project Management", r"\b(?:it project manager|quan ly du an it)\b"),
+    ("Software Engineering", r"\b(?:solution architect|cloud solutions architect|"
+     r"(?:intern|thuc tap sinh) (?:react[ .]?js|node[ .]?js|golang)|golang engineer)\b"),
+    ("Enterprise Applications", r"\b(?:van hanh (?:he thong )?(?:erp|sap)|"
+     r"(?:erp|sap) (?:administrator|specialist|consultant))\b"),
+)
+CONTEXTUAL_TITLE_PATTERNS = tuple(
+    (role, re.compile(pattern)) for role, pattern in CONTEXTUAL_TITLES
+)
+TECHNICAL_CONTEXT = re.compile(
+    r"\b(?:cong nghe thong tin|cntt|quan tri (?:he thong|mang)|phan cung may tinh|"
+    r"lap trinh|phat trien phan mem|kiem thu phan mem|software testing|selenium|test case|"
+    r"python|golang|javascript|typescript|java|kotlin|flutter|sql|mongodb|postgresql|"
+    r"docker|kubernetes|linux|gitlab|github|tcp/ip|aws|azure|figma|wireframe|"
+    r"unity|unreal engine|game design|sap|erp)\b"
+)
+
+
+def has_it_industry(industry):
+    return any(TECH_INDUSTRY.search(label.strip()) for label in industry.split(","))
+
+
 def enriched_role(title, industry):
     normal = fold(title)
     if NON_SOFTWARE_TITLE.search(normal) or EXCLUDED_OCCUPATIONS.search(normal):
@@ -90,12 +127,34 @@ def enriched_role(title, industry):
     return None
 
 
+def contextual_role(title, industry, raw):
+    """Require a specific technical title plus supporting evidence."""
+    normalized = fold(title)
+    if NON_SOFTWARE_TITLE.search(normalized) or EXCLUDED_OCCUPATIONS.search(normalized):
+        return None
+    for role, pattern in CONTEXTUAL_TITLE_PATTERNS:
+        if pattern.search(normalized):
+            # QA titles also occur in manufacturing, including for employers in IT.
+            if role != "QA / Testing" and has_it_industry(industry):
+                return role
+            if any(TECHNICAL_CONTEXT.search(fold(raw.get(field) or ""))
+                   for field in ("requirements", "job_description")):
+                return role
+    return None
+
+
+TITLE_PAY = re.compile(
+    r"(?:\d\s*(?:trieu|tr\b|usd\b|vnd\b|m\b|million\b|mil\b)|"
+    r"[$€₫]\s*\d|\d[\d,.]*\s*[$€₫])"
+)
+
+
 def valid_salary_sample(row):
     return all(row.get(key) is not None for key in
                ("salary_min_vnd_month", "salary_max_vnd_month", "experience_years_min"))
 
 
-def convert_tinix(record, timestamp, enrich=False):
+def convert_tinix(record, timestamp, enrich=False, *, use_context=False, reviewed_role=None):
     raw = record["row"]
     year = raw.get("year")
     industry = fold(raw.get("job_industry") or "")
@@ -107,13 +166,17 @@ def convert_tinix(record, timestamp, enrich=False):
                                 for key in ("job_title", "company_name", "location"))
     normalized_title = fold(title)
     role = enriched_role(title, industry) if enrich else extract_role(title)
+    if reviewed_role is not None:
+        role = reviewed_role
+    if use_context and not role:
+        role = contextual_role(title, industry, raw)
     if enrich and not role:
-        return None, "ngoài ngành hoặc năm"
+        return None, "chức danh chưa xác định nhóm IT"
     if enrich and (not VN_PLACE.search(fold(location)) or FOREIGN_PLACE.search(fold(location))):
         return None, "địa điểm không xác định tại Việt Nam"
     if not role or not company or not location or fold(location) in {"khac", "remote", "toan quoc"}:
         return None, "thiếu vị trí, công ty hoặc địa điểm"
-    if re.search(r"\b(?:digital marketing|marketing digital)\b|\d\s*(?:trieu|tr\b|usd\b|vnd\b|m\b)", normalized_title):
+    if TITLE_PAY.search(normalized_title) or re.search(r"\b(?:digital marketing|marketing digital)\b", normalized_title):
         return None, "chức danh ngoài phạm vi hoặc tiết lộ lương"
     salary = parse_listed_salary(raw.get("salary"))
     if not enrich and (not salary or salary["currency"] != "VND" or salary["min"] is None or salary["max"] is None):
@@ -148,25 +211,64 @@ PARQUET_COLUMNS = (
 )
 
 
-def read_parquet(path):
+def read_parquet(path, columns=PARQUET_COLUMNS):
     try:
         from pyarrow.parquet import ParquetFile
     except ImportError as error:
         raise SystemExit("Cần cài pyarrow để đọc Parquet: python3 -m pip install pyarrow") from error
     table = ParquetFile(path)
     offset = 0
-    for batch in table.iter_batches(batch_size=8192, columns=PARQUET_COLUMNS):
+    for batch in table.iter_batches(batch_size=8192, columns=columns):
         for index, row in enumerate(batch.to_pylist(), start=offset):
             yield {"row_idx": index, "row": row}
         offset += batch.num_rows
 
 
-def records_from_inputs(pages, parquet):
+def records_from_inputs(pages, parquet, *, all_columns=False):
     for page in pages:
         with page.open(encoding="utf-8") as stream:
             yield from json.load(stream)["rows"]
     if parquet:
-        yield from read_parquet(parquet)
+        if all_columns:
+            yield from read_parquet(parquet, columns=None)
+        else:
+            yield from read_parquet(parquet)
+
+
+def review_candidate(raw, row_index):
+    """Keep corroborated IT signals for manual review without assigning a role."""
+    title = raw.get("job_title") or ""
+    company = raw.get("company_name") or ""
+    location = raw.get("location") or ""
+    normalized_title = fold(title)
+    normalized_location = fold(location)
+    if not title.strip() or not company.strip():
+        return None
+    if NON_SOFTWARE_TITLE.search(normalized_title) or EXCLUDED_OCCUPATIONS.search(normalized_title):
+        return None
+    if not VN_PLACE.search(normalized_location) or FOREIGN_PLACE.search(normalized_location):
+        return None
+
+    industry = raw.get("job_industry") or ""
+    terms_by_field = {
+        field: sorted(set(IT_SIGNALS.findall(fold(raw.get(field) or ""))))
+        for field in ("job_title", "job_description", "requirements")
+    }
+    has_context = len(set(terms_by_field["job_description"]) | set(terms_by_field["requirements"])) >= 2
+    if not has_it_industry(fold(industry)) and not has_context:
+        return None
+
+    evidence = {field: terms for field, terms in terms_by_field.items() if terms}
+    for field, value in raw.items():
+        if field not in terms_by_field and isinstance(value, str):
+            terms = sorted(set(IT_SIGNALS.findall(fold(value))))
+            if terms:
+                evidence[field] = terms
+    return {
+        "job_id": str(raw["id"]), "title": title, "company": company, "location": location,
+        "industry": industry, "year": raw["year"], "source_url": f"{VIEWER}?p={row_index // 100}",
+        "evidence": evidence,
+    }
 
 
 def main():
@@ -177,7 +279,25 @@ def main():
     parser.add_argument("--holdout", type=Path, default=Path("data/job-board-holdout.csv"))
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--target", type=int, help="Tổng số dòng mục tiêu, bao gồm CSV hiện có")
+    parser.add_argument("--enrich", action="store_true",
+                        help="Lấy tin IT 2022–2026 ở Việt Nam, kể cả tin thiếu lương hoặc kinh nghiệm")
+    parser.add_argument("--exclude-pattern", action="append", default=[], metavar="REGEX",
+                        help="Bỏ tin có nội dung khớp regex trong bất kỳ cột nào. Có thể lặp lại.")
+    parser.add_argument("--review", action="store_true",
+                        help="Ghi nhóm tin có dấu hiệu IT nhưng chưa phân loại được vào tệp rà soát riêng")
     args = parser.parse_args()
+    if args.review and not (args.enrich or args.target is not None):
+        parser.error("--review cần --enrich hoặc --target")
+    try:
+        excluded_patterns = [re.compile(pattern, re.IGNORECASE) for pattern in args.exclude_pattern]
+    except re.error as error:
+        parser.error(f"Regex loại trừ không hợp lệ: {error}")
+
+    enrich = args.enrich or args.target is not None
+    outputs = [args.output_dir / name for name in ("job-features.csv", "job-board-holdout.csv")]
+    inputs = {path.resolve() for path in (args.base, args.holdout)}
+    if (args.enrich or args.review) and any(path.resolve() in inputs for path in outputs):
+        parser.error("Cần thư mục xem trước khác thư mục dữ liệu đầu vào")
     if not args.pages and args.parquet is None:
         parser.error("Cần tệp JSON hoặc --parquet.")
 
@@ -189,12 +309,28 @@ def main():
     anonymous = {(title, city) for title, company, city in keys if not company}
     if args.target is not None and args.target < len(base):
         parser.error("--target phải lớn hơn hoặc bằng số dòng của CSV hiện có.")
-    accepted, excluded = [], Counter()
+    accepted, review_rows, excluded = [], [], Counter()
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    for record in records_from_inputs(args.pages, args.parquet):
-        row, reason = convert_tinix(record, stamp, enrich=args.target is not None)
+    for record in records_from_inputs(
+        args.pages, args.parquet, all_columns=args.review or bool(excluded_patterns)
+    ):
+        raw = record["row"]
+        row, reason = convert_tinix(record, stamp, enrich=enrich, use_context=args.enrich)
+        candidate = None
         if reason:
-            excluded[reason] += 1
+            if args.review and reason == "chức danh chưa xác định nhóm IT":
+                candidate = review_candidate(raw, record["row_idx"])
+            if not candidate:
+                excluded[reason] += 1
+                continue
+        if excluded_patterns and any(
+            pattern.search(value) for value in raw.values() if isinstance(value, str)
+            for pattern in excluded_patterns
+        ):
+            excluded["khớp điều kiện loại trừ"] += 1
+            continue
+        if candidate:
+            review_rows.append(candidate)
             continue
         title, _, city = key = content_key(row)
         if row["job_id"] in ids or key in keys or (title, city) in anonymous:
@@ -205,8 +341,15 @@ def main():
         accepted.append(row)
     accepted.sort(key=lambda row: sha256(row["job_id"].encode()).digest())
     if args.target is None:
-        size = max(1, len(accepted) // 5) if len(accepted) >= 2 else 0
-        new_holdout, train = accepted[:size], accepted[size:]
+        if args.enrich:
+            labeled = [row for row in accepted if valid_salary_sample(row)]
+            size = len(labeled) // 5
+            new_holdout = labeled[:size]
+            holdout_ids = {row["job_id"] for row in new_holdout}
+            train = [row for row in accepted if row["job_id"] not in holdout_ids]
+        else:
+            size = max(1, len(accepted) // 5) if len(accepted) >= 2 else 0
+            new_holdout, train = accepted[:size], accepted[size:]
     else:
         remaining = args.target - len(base)
         labeled = [row for row in accepted if valid_salary_sample(row)]
@@ -216,8 +359,24 @@ def main():
         train = (labeled[size:] + other)[:remaining]
         if len(train) != remaining:
             raise SystemExit(f"Chỉ có {len(train)} tin mới đạt tiêu chí; cần {remaining}. Không ghi CSV chưa đủ.")
-    write_merged(args.output_dir / "job-features.csv", base, train)
-    write_merged(args.output_dir / "job-board-holdout.csv", holdout, new_holdout)
+    write_merged(outputs[0], base, train)
+    write_merged(outputs[1], holdout, new_holdout)
+    if args.enrich:
+        write_merged(args.output_dir / "tinix-new-it.csv", [], train)
+    if args.review:
+        distinct = []
+        for candidate in review_rows:
+            title, _, city = key = content_key(candidate)
+            if candidate["job_id"] in ids or key in keys or (title, city) in anonymous:
+                continue
+            ids.add(candidate["job_id"])
+            keys.add(key)
+            distinct.append(candidate)
+        review_file = args.output_dir / "review-it-candidates.json"
+        with review_file.open("w", encoding="utf-8") as stream:
+            json.dump(distinct, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        print(f"Tin cần rà soát: {len(distinct)} ({review_file.name}).")
     print(f"TiniX: {len(train)} ghép vào CSV, {len(new_holdout)} giữ riêng. Tổng CSV: {len(base) + len(train)}.")
     print(f"Tin mới đủ điều kiện hồi quy: {sum(valid_salary_sample(row) for row in train)}")
     print(f"Bỏ qua: {dict(excluded)}")

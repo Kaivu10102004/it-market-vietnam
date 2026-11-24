@@ -1,9 +1,75 @@
-# 7. Phân tích thị trường tuyển dụng ngành IT
+# IT Market — Phân tích thị trường tuyển dụng ngành IT Việt Nam
 
-Tool Python thu thập tin IT đang mở tại Việt Nam. Dữ liệu từ các nguồn được đưa về một cấu trúc CSV, giữ tên nguồn và liên kết gốc của từng tin.
+Đồ án Nhập môn Khoa học dữ liệu (IT4930) của Đại học Bách khoa Hà Nội. Dự án thu thập tin tuyển dụng, phân tích kỹ năng và lương đăng tuyển, rồi đưa kết quả vào website để người dùng xem báo cáo và ước lượng lương từ CV.
 
-- [CSV dữ liệu đã trích xuất](data/job-features.csv)
-- [Báo cáo phân tích thị trường tuyển dụng IT](BAO_CAO_PHAN_TICH.md)
+- [Bộ dữ liệu phân tích](data/job-features.csv) · [Tập đánh giá riêng](data/job-board-holdout.csv)
+- [Báo cáo IT4930 PDF](<Báo cáo IT4930 - Thị trường tuyển dụng IT Việt Nam.pdf>) · [Bản Word để chỉnh sửa](<Báo cáo IT4930 - Thị trường tuyển dụng IT Việt Nam.docx>)
+- [Ghi chép phân tích ngày 18/11/2026](BAO_CAO_PHAN_TICH.md)
+
+## Những phần đã hoàn thành
+
+| Phần | Kết quả hiện tại |
+| --- | --- |
+| Thu thập và nhập dữ liệu | Có CLI và dashboard theo dõi lượt thu. Công cụ đọc API, feed được cấp quyền và trang chi tiết qua Gemini. Có công cụ đọc trang tuyển dụng và ghép dữ liệu lịch sử từ các nguồn như VietJobs, Vn-IT-Job và TiniX. |
+| Làm sạch và thống kê | Từ 10.821 tin đầu vào, quy trình giữ 10.782 tin sau lọc và loại trùng. Có 9.705 tin thuộc 15 nhóm vị trí IT và 6.729 tin IT có kỹ năng chính. Streamlit cho phép xem chất lượng dữ liệu, lọc kỹ năng và khám phá mô hình. |
+| Đánh giá lương | Có 5.882 tin IT đủ hai cận lương và kinh nghiệm tối thiểu. Chia 4.705 tin huấn luyện và 1.177 tin kiểm tra. Random Forest có thêm từ trong chức danh đạt MAE 5,21 triệu đồng/tháng. |
+| Website IT Market | Hiển thị báo cáo PDF, biểu đồ kỹ năng, phân bố lương và sai số mô hình. Người dùng tải CV PDF có văn bản, DOCX hoặc TXT, sửa thông tin được gợi ý rồi nhận mức lương ước lượng và khoảng tham khảo. CV tải lên được xử lý trong bộ nhớ. |
+
+## Cấu trúc thư mục
+
+```text
+.
+├── it_market/                    # Thu thập, lưu và nhập dữ liệu
+│   ├── __main__.py               # CLI, mở dashboard và xuất CSV
+│   ├── sources.py, runs.py       # Nguồn thu thập, bộ lọc và điều phối lượt thu
+│   ├── crawler.py, crawl_boards.py
+│   │                             # Công cụ thu thập TechJobs và các trang tuyển dụng
+│   ├── gemini.py, vietjobs.py    # Đọc URL bằng Gemini và nhập tin VietJobs
+│   ├── extract.py, jd.py        # Phân loại chức danh và đọc mô tả tuyển dụng
+│   ├── features.py              # Tạo CSV phân tích
+│   ├── history.py, storage.py    # Kho SQLite và ghi CSV
+│   ├── import_board_jobs.py, import_tinix_jobs.py
+│   │                             # Ghép dữ liệu mới vào bản xem trước
+│   └── dashboard.py, web/        # Giao diện theo dõi thu thập
+├── data/
+│   ├── job-features.csv          # Đầu vào chung của Streamlit và Flask
+│   └── job-board-holdout.csv      # 665 tin giữ riêng để đánh giá
+├── analysis/
+│   ├── preprocess.py             # Chuẩn hóa và tạo các biến phân tích
+│   ├── model.py                  # Chia tập, đánh giá và huấn luyện mô hình
+│   ├── app.py                    # Giao diện phân tích Streamlit
+│   └── results/                  # Bảng kiểm định chéo, kiểm tra và so sánh đặc trưng
+├── salary_site/
+│   ├── app.py                    # Flask, đọc CV, dự đoán lương và phục vụ PDF
+│   ├── report_charts.py          # Tổng hợp số liệu cho biểu đồ báo cáo
+│   ├── templates/
+│   └── static/
+├── Báo cáo IT4930 - Thị trường tuyển dụng IT Việt Nam.docx
+├── Báo cáo IT4930 - Thị trường tuyển dụng IT Việt Nam.pdf
+└── BAO_CAO_PHAN_TICH.md           # Ghi chép của một đợt phân tích trước
+```
+
+## Bắt đầu làm tiếp
+
+Dùng Python 3.11 trở lên và chạy các lệnh từ thư mục gốc. Website và Streamlit đọc CSV đã có trong Git. Chỉ cần nguồn dữ liệu ngoài hoặc khóa API khi chạy phần thu thập hay nhập bổ sung. SQLite, các lượt thu, bản dữ liệu nguồn và tệp môi trường là dữ liệu cục bộ được Git bỏ qua.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r analysis/requirements.txt -r salary_site/requirements.txt
+```
+
+| Muốn làm gì | Chạy hoặc đọc từ đâu |
+| --- | --- |
+| Xem báo cáo và thử CV | `python salary_site/app.py`, sau đó mở `http://127.0.0.1:8766`. Luồng chính đi qua `POST /api/cv`, bước sửa hồ sơ và `POST /api/luong`. |
+| Kiểm tra dữ liệu và biểu đồ phân tích | `streamlit run analysis/app.py`. Bắt đầu ở `run_pipeline` trong `analysis/preprocess.py` để xem số dòng qua từng bước. |
+| Tạo lại kết quả mô hình | `python analysis/model.py`. Lệnh ghi lại các CSV trong `analysis/results/`. Biểu đồ MAE của Flask đọc `analysis/results/test_title.csv`. |
+| Sửa bộ thu thập hoặc thêm nguồn | Xem cách nguồn được đăng ký trong `it_market/sources.py`, rồi đối chiếu các lệnh và định dạng nhập ở bên dưới. Dashboard chạy bằng `python -m it_market dashboard`. |
+| Cập nhật báo cáo | Sửa bản Word rồi xuất lại PDF cùng tên ở thư mục gốc. Mở `/bao-cao.pdf` trên Flask để kiểm tra bản đang được phục vụ. |
+
+Khi bổ sung dữ liệu, xuất hoặc nhập vào thư mục xem trước và so sánh số tin theo nguồn, số bản trùng, số tin có lương và số tin dùng được cho hồi quy. Nếu thay CSV chính, chạy lại đánh giá và đối chiếu bảng kết quả, nội dung báo cáo, cùng số tin kiểm tra ghi trong `salary_site/templates/report_charts.html`. Kiểm tra một lượt từ tải CV đến kết quả để xác nhận website vẫn hoạt động với dữ liệu mới.
+
+Tập 665 tin là tập giữ riêng cho đánh giá tiếp theo. Kết quả MAE hiện tại đến từ 1.177 tin được tách trong tập hồi quy. TiniX chiếm 5.278 trong 5.882 tin đủ dữ liệu cho bài toán lương. Mô hình phục vụ dự đoán từ CV được huấn luyện từ toàn bộ 5.882 tin đủ điều kiện. Khi đánh giá thêm, có thể dùng tập giữ riêng để đo sai số theo nguồn và kiểm tra độ bao phủ của khoảng tham khảo.
 
 ## Mở giao diện theo dõi
 
@@ -94,20 +160,19 @@ Khi có feed TopCV hoặc VietnamWorks được phép dùng, đặt `TOPCV_FEED_
 
 ## Dữ liệu đầu ra
 
-Chạy `python3 -m it_market export --features` để tạo `data/job-features.csv` từ kho SQLite. File giữ chức danh và địa điểm, các khoảng lương và kinh nghiệm, danh sách kỹ năng và nguồn tin. Nếu có bản VietJobs gốc trên máy, tool giữ thêm quốc gia và lương nguyên văn, đồng thời dò từ khóa kỹ năng trong yêu cầu hoặc mô tả khi trường kỹ năng bị thiếu. Cột `skills_basis` cho biết cách lấy kỹ năng. Dòng VietJobs chưa phân loại được giữ trống `role`.
+Chạy `python3 -m it_market export --features --output data/jobs-preview.csv` để xuất bản xem trước từ SQLite. Nếu bỏ `--output`, lệnh ghi vào `data/job-features.csv` và có thể ghi đè bộ dữ liệu phân tích đã ghép. File giữ chức danh và địa điểm, các khoảng lương và kinh nghiệm, danh sách kỹ năng và nguồn tin. Nếu có bản VietJobs gốc trên máy, tool giữ thêm quốc gia và lương nguyên văn, đồng thời dò từ khóa kỹ năng trong yêu cầu hoặc mô tả khi trường kỹ năng bị thiếu. Cột `skills_basis` cho biết cách lấy kỹ năng. Dòng VietJobs chưa phân loại được giữ trống `role`.
 
 | Cột | Nội dung |
 | --- | --- |
-| `job_id`, `source`, `source_url` | ID, nguồn, liên kết về tin trên TechJobs.vn |
-| `title`, `role`, `company`, `location`, `city` | Chức danh gốc, nhóm vị trí suy ra từ chức danh, công ty và địa điểm |
-| `seniority`, `employment_type`, `workplace_type` | Cấp bậc, loại hợp đồng và hình thức làm việc nếu nguồn cung cấp |
-| `skills`, `nice_to_have_skills` | Mảng JSON chứa kỹ năng chính và kỹ năng ưu tiên, đã chuẩn hóa một số tên như `reactjs` → `react` |
+| `job_id`, `source`, `source_url` | ID, nguồn và liên kết đối chiếu khi nguồn cung cấp |
+| `title`, `role`, `company`, `location`, `country` | Chức danh, nhóm vị trí, công ty, địa điểm và quốc gia |
+| `skills`, `nice_to_have_skills`, `skills_basis` | Hai mảng JSON chứa kỹ năng chính và kỹ năng ưu tiên, kèm cách trích xuất |
 | `experience_raw`, `experience_years_min`, `experience_years_max` | Kinh nghiệm theo nguồn và khoảng năm chuẩn hóa. Ví dụ `3+` có cận dưới bằng 3 và cận trên trống |
-| `salary_min`, `salary_max`, `salary_currency`, `salary_period` | Mức lương công bố, đồng tiền và kỳ trả lương theo nguồn |
+| `salary_raw`, `salary_min`, `salary_max`, `salary_currency`, `salary_period` | Lương nguyên văn, hai cận lương, đồng tiền và kỳ trả |
 | `salary_min_vnd_month`, `salary_max_vnd_month` | Lương VND theo tháng. Lương VND theo năm được chia cho 12 |
 | `posted_at`, `collected_at` | Ngày đăng theo nguồn và thời điểm thu thập theo UTC |
 
-Ô trống biểu thị trường thiếu hoặc giá trị chưa chuẩn hóa được. `seniority` được giữ riêng với số năm kinh nghiệm. Với OPSWAT và KMS Technology, tool dò kỹ năng và kinh nghiệm trong phần mô tả tuyển dụng. Lương từ mô tả chỉ được ghi khi nhận diện được số tiền cùng đơn vị kỳ trả. Mẫu thu được phụ thuộc vào nguồn, truy vấn và số trang đã lấy. Điều khoản TechJobs.vn yêu cầu thỏa thuận trước khi dùng dịch vụ để huấn luyện mô hình. [Điều khoản TechJobs.vn](https://techjobs.vn/terms)
+Ô trống biểu thị trường thiếu hoặc giá trị chưa chuẩn hóa được. `city` và `level` được tạo khi chạy `analysis/preprocess.py`. Với OPSWAT và KMS Technology, tool dò kỹ năng và kinh nghiệm trong phần mô tả tuyển dụng. Lương từ mô tả chỉ được ghi khi nhận diện được số tiền cùng đơn vị kỳ trả. Mẫu thu được phụ thuộc vào nguồn, truy vấn và số trang đã lấy. Điều khoản TechJobs.vn yêu cầu thỏa thuận trước khi dùng dịch vụ để huấn luyện mô hình. [Điều khoản TechJobs.vn](https://techjobs.vn/terms)
 
 ## Nhập thêm tin có lương từ JobsGO và CareerViet
 
@@ -188,9 +253,6 @@ lệnh sau. Tệp đánh giá riêng dùng cùng định dạng như trước.
 python3 -m it_market.import_tinix_jobs rows-*.json --output-dir data/import-preview
 ```
 
-Báo cáo PDF và bảng MAE trên website vẫn dùng mẫu đánh giá của báo cáo
-IT4930. Phần dự đoán từ CV dùng CSV dữ liệu mới.
-
 ### Thêm tin từ 123job
 
 ```sh
@@ -211,9 +273,8 @@ ID tin và các kỹ năng nhận diện trong yêu cầu công việc. Chỉ d�
 
 #### Nhập toàn bộ bản Parquet
 
-Bản đầy đủ gồm 606.878 bản ghi và được lưu tại
-`data/datasets/tinix-vietnamese-job-descriptions-679c3a1.parquet` trên
-máy làm việc. Tệp nguồn không nằm trong Git. Tải từ
+Bản đầy đủ gồm 606.878 bản ghi. Khi cần nhập lại, đặt tệp nguồn vào
+`data/datasets/tinix-vietnamese-job-descriptions-679c3a1.parquet`. Tệp này nằm ngoài Git và có thể tải từ
 [bản cố định trên Hugging Face](https://huggingface.co/datasets/tinixai/vietnamese-job-descriptions/blob/679c3a17347ff6ce769d9bf510c122a087493cf6/data.parquet).
 SHA-256 là `4d5e11b58490edc40900386986de71e844cd9f0f3a5fc714418747f66462f834`.
 
@@ -229,12 +290,58 @@ năm 2026 vào bộ dữ liệu chính và 39 tin vào tập đánh giá. Bộ d
 và phần trích xuất được dùng trong phạm vi đồ án phi thương mại theo
 CC BY-NC 4.0.
 
-#### Mở rộng bộ phân tích lên 10.000 tin
+#### Lọc tin IT để bổ sung báo cáo
+
+```sh
+python3 -m pip install pyarrow
+python3 -m it_market.import_tinix_jobs \
+  --parquet /duong/dan/toi/data.parquet \
+  --enrich --review --output-dir data/tinix-enrich-preview
+```
+
+`--enrich` chọn tin giai đoạn 2022–2026 có chức danh phân loại được,
+công ty và địa điểm nhận diện được ở Việt Nam. Với các chức danh kỹ thuật
+bị gắn nhãn ngành khác, công cụ kiểm tra thêm nội dung tuyển dụng để
+xác định nhóm vị trí. Công cụ đối chiếu ID TiniX
+và khóa chức danh, công ty, địa điểm với cả hai CSV hiện có. Tin thiếu
+lương hoặc kinh nghiệm vẫn dùng được để phân tích kỹ năng và vị trí.
+Thêm `--exclude-pattern REGEX` để bỏ bản ghi khớp mẫu ở bất kỳ cột nào.
+
+Thư mục xem trước có `tinix-new-it.csv` là phần bổ sung, `job-features.csv`
+là bản đã ghép và `job-board-holdout.csv` là tập đánh giá mở rộng. Khi
+chạy `--enrich` mà không đặt mục tiêu, công cụ giữ riêng khoảng 20% số
+tin mới có đủ lương và kinh nghiệm. `--review` cũng xuất
+`review-it-candidates.json` cho các tin chưa nhận diện được vai trò nhưng
+có nhãn ngành IT hoặc ít nhất hai từ khóa IT trong phần mô tả hoặc yêu cầu.
+Tệp rà soát ghi cột và từ khóa làm căn cứ. Duyệt các tin này trước khi
+dùng trong phân tích.
+
+#### Rà soát danh sách ứng viên TiniX
+
+`it_market.review_tinix_jobs` đối chiếu danh sách ứng viên với bản Parquet theo
+ID. Công cụ chỉ giữ tin có chức danh phù hợp với nhóm IT và có bằng chứng
+tương ứng trong mô tả hoặc yêu cầu tuyển dụng. Các tin còn thiếu căn cứ
+được ghi vào `review-it-remaining.json` để có thể rà tiếp.
+
+```sh
+python3 -m it_market.review_tinix_jobs \
+  --parquet /duong/dan/toi/data.parquet \
+  --review data/tinix-enrich-preview/review-it-candidates.json \
+  --base data/tinix-enrich-preview/job-features.csv \
+  --holdout data/tinix-enrich-preview/job-board-holdout.csv \
+  --output-dir data/tinix-reviewed-preview
+```
+
+Trong đợt cập nhật hiện tại, nhóm rà 6.041 ứng viên và chọn 252 tin vào
+CSV chính cùng 31 tin vào tập giữ riêng. Sau khi đối chiếu cả đợt bổ sung,
+CSV chính tăng 823 tin và tập giữ riêng tăng 138 tin.
+
+#### Nhập theo mốc số lượng
 
 ```sh
 python3 -m it_market.import_tinix_jobs \
   --parquet data/datasets/tinix-vietnamese-job-descriptions-679c3a1.parquet \
-  --target 10000 --output-dir data/import-preview
+  --target 11000 --output-dir data/import-preview
 ```
 
 Chế độ mục tiêu giữ nguyên các dòng hiện có và chọn thêm tin thật từ bản
@@ -244,8 +351,8 @@ vai trò ngoài phạm vi và giữ tin có địa điểm nhận diện đượ
 Luôn lưu lại nguồn, ID và trang của Dataset Viewer. Kỹ năng được trích
 từ yêu cầu hoặc mô tả nếu có. Trường thiếu được giữ trống.
 
-Bộ phân tích hiện có 9.998 tin tuyển dụng. Các mức lương có kỳ trả mơ hồ
+Bộ phân tích hiện có 10.821 tin tuyển dụng. Các mức lương có kỳ trả mơ hồ
 ở hai đầu phân bố được giữ nguyên văn và bỏ khỏi cột lương chuẩn hóa.
-Sau tiền xử lý, có 8.882 tin thuộc nhóm IT và 5.325 tin đủ dữ liệu
-cho bài toán lương. Báo cáo PDF và biểu đồ MAE sử dụng 1.065 tin kiểm tra
-tách từ tập hồi quy. Tập đánh giá riêng có 527 tin.
+Sau tiền xử lý, có 9.705 tin thuộc nhóm IT và 5.882 tin đủ dữ liệu
+cho bài toán lương. Báo cáo PDF và biểu đồ MAE sử dụng 1.177 tin kiểm tra
+tách từ tập hồi quy. Tập đánh giá riêng có 665 tin.
