@@ -76,7 +76,8 @@ upload.addEventListener("submit", async event => {
     search.value = "";
     updateSkills();
     result.hidden = true;
-    status(uploadStatus, "Đã đọc CV. Kiểm tra thông tin gợi ý và điền các mục còn thiếu.");
+    const roles = data.roles.length ? ` Nhóm vị trí phù hợp: ${data.roles.join(", ")}.` : "";
+    status(uploadStatus, `Đã đọc CV.${roles} Kiểm tra thông tin gợi ý và điền các mục còn thiếu.`);
     fileInput.value = "";
     selectedFile = undefined;
   } catch (error) {

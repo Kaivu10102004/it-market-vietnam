@@ -16,6 +16,7 @@ from pypdf import PdfReader
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "analysis"))
 
+from cv_reader import RoleSuggester, experience_years, find_skills
 from model import SalaryModel, build_dataset
 from preprocess import DEFAULT_CSV, SKILL_ALIASES, detect_cities, guess_level, run_pipeline, strip_accents
 
@@ -42,7 +43,11 @@ cities = sorted(training_data.city.unique())
 levels = sorted(training_data.level.unique())
 counts = Counter(skill for skills in training_data.skills for skill in skills)
 vocabulary = sorted(skill for skill, count in counts.items() if count >= 8)
-skill_aliases = {**{skill: skill for skill in vocabulary}, **SKILL_ALIASES}
+# Từ vựng để đọc CV rộng hơn từ vựng của mô hình lương.
+cv_counts = Counter(skill for skills in skill_jobs.skills for skill in skills)
+cv_vocabulary = {skill for skill, count in cv_counts.items() if count >= 8} | set(vocabulary)
+role_suggester = RoleSuggester(skill_jobs)
+skill_aliases = {**{skill: skill for skill in cv_vocabulary}, **SKILL_ALIASES}
 skill_patterns = {
     skill: re.compile(r"(?<![\w+#.])" + re.escape(strip_accents(skill)).replace(r"\-", r"[-\s]+") + r"(?![\w+#])")
     for skill in skill_aliases
@@ -92,20 +97,18 @@ def suggest_profile(content):
         if hint in roles:
             title, role = line, hint
             break
-    normalized = strip_accents(content)
-    exp = re.search(r"(\d{1,2}(?:[.,]\d+)?)\s*\+?\s*(?:nam|years?)\s+(?:of\s+)?(?:kinh nghiem|experience)", normalized)
-    skills = set()
-    for term, pattern in skill_patterns.items():
-        if pattern.search(normalized):
-            aliases = skill_aliases[term]
-            skills.update(aliases if isinstance(aliases, list) else [aliases])
+    skills = find_skills(content, skill_patterns, skill_aliases) & cv_vocabulary
+    suggested = [r for r in role_suggester.rank(skills, role, top=len(role_suggester.profiles)) if r in roles][:3]
+    role = role or (suggested[0] if suggested else "")
     places = detect_cities(content[:2500])
     return {
         "title": title, "role": role,
         "city": next((place for place in places if place in cities and place != "Khác"), ""),
         "level": guess_level(title),
-        "years": float(exp[1].replace(",", ".")) if exp and float(exp[1].replace(",", ".")) <= 50 else None,
+        "years": experience_years(content),
         "skills": sorted(skills.intersection(vocabulary)),
+        "all_skills": sorted(skills),
+        "roles": suggested,
     }
 
 
