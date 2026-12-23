@@ -30,7 +30,9 @@ def split_sections(content):
     sections, current = {"header": []}, "header"
     for line in content.splitlines():
         head = re.sub(r"^[\W\d_]+|[\W_]+$", "", strip_accents(line))
-        name = next((k for k, rule in HEADINGS.items() if re.fullmatch(rule, head)), None)
+        # Tiêu đề ghép như "Học vấn & Chứng chỉ" được xếp theo vế đầu.
+        first = re.split(r"\s*[/&|]\s*", head)[0]
+        name = next((k for k, rule in HEADINGS.items() if re.fullmatch(rule, first)), None)
         if name:
             current = name
             sections.setdefault(current, [])

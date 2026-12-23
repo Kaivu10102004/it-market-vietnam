@@ -248,7 +248,7 @@ def run_pipeline(raw):
         columns=["Viết trong dữ liệu", "Chuẩn hóa thành", "Số lần"],
     ).sort_values("Số lần", ascending=False).reset_index(drop=True)
 
-    cols = ["job_id", "source", "source_group", "title", "role", "is_it", "level", "company", "location",
+    cols = ["job_id", "source", "source_url", "source_group", "title", "role", "is_it", "level", "company", "location",
             "city", "cities", "skills", "nice_skills", "all_skills", "experience_years_min", "exp_bucket",
             "salary_min_vnd_month", "salary_max_vnd_month", "salary_mid_trieu", "posted_at"]
     clean = df[cols].reset_index(drop=True)

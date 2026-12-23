@@ -61,7 +61,7 @@ python -m pip install -r analysis/requirements.txt -r salary_site/requirements.t
 
 | Muốn làm gì | Chạy hoặc đọc từ đâu |
 | --- | --- |
-| Xem báo cáo và thử CV | `python salary_site/app.py`, sau đó mở `http://127.0.0.1:8766`. Luồng chính đi qua `POST /api/cv`, bước sửa hồ sơ và `POST /api/luong`. |
+| Xem báo cáo và thử CV | `python salary_site/app.py`, sau đó mở `http://127.0.0.1:8766`. Luồng chính đi qua `POST /api/cv`, bước sửa hồ sơ và `POST /api/phan-tich` (điểm CV, lương, tin tương tự, gợi ý sửa). `POST /api/luong` vẫn dùng được nếu chỉ cần lương. |
 | Kiểm tra dữ liệu và biểu đồ phân tích | `streamlit run analysis/app.py`. Bắt đầu ở `run_pipeline` trong `analysis/preprocess.py` để xem số dòng qua từng bước. |
 | Tạo lại kết quả mô hình | `python analysis/model.py`. Lệnh ghi lại các CSV trong `analysis/results/`. Biểu đồ MAE của Flask đọc `analysis/results/test_title.csv`. |
 | Sửa bộ thu thập hoặc thêm nguồn | Xem cách nguồn được đăng ký trong `it_market/sources.py`, rồi đối chiếu các lệnh và định dạng nhập ở bên dưới. Dashboard chạy bằng `python -m it_market dashboard`. |

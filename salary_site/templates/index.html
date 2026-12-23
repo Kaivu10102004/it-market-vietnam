@@ -69,16 +69,44 @@
           <p id="skill-count" class="muted" aria-live="polite">0 kỹ năng đã chọn</p>
           <div class="skills">{% for skill in skills %}<label class="chip"><input type="checkbox" name="skills" value="{{ skill }}"><span>{{ skill }}</span></label>{% endfor %}</div>
         </fieldset>
-        <button class="pill lime" id="predict" type="submit">Xem mức lương ước lượng</button>
+        <button class="pill lime" id="predict" type="submit">Phân tích hồ sơ</button>
         <p id="prediction-status" class="status" role="status"></p>
       </form>
-      <section id="result" class="result" hidden tabindex="-1" aria-labelledby="result-title">
-        <h3 id="result-title">Lương đăng tuyển ước lượng</h3>
-        <p><strong id="point"></strong> triệu đồng/tháng</p>
-        <p>Khoảng tham khảo <strong id="range"></strong> triệu đồng/tháng</p>
-      </section>
     </div>
   </div>
+</section>
+<section id="ket-qua" class="wrap analysis" hidden tabindex="-1" aria-labelledby="result-title">
+  <h2 id="result-title">Kết quả phân tích</h2>
+  <p id="score-context" class="muted"></p>
+  <p class="total"><strong id="total"></strong> <span id="total-note"></span></p>
+  <p id="compare" class="compare" role="status"></p>
+  <div id="score-parts" class="score-parts"></div>
+  <div class="actions">
+    <button type="button" class="pill dark" id="new-cv">Tải bản CV mới để so điểm</button>
+    <button type="button" class="pill light" id="reset-baseline" hidden>Lấy lần này làm mốc so sánh</button>
+  </div>
+
+  <div class="salary-box">
+    <h3>Lương đăng tuyển ước lượng</h3>
+    <p><strong id="point"></strong> triệu đồng/tháng, khoảng tham khảo <strong id="range"></strong></p>
+    <p id="market-salary" class="muted"></p>
+  </div>
+
+  <div class="advice">
+    <div>
+      <h3>Sửa được ngay</h3>
+      <ul id="fixes" class="rows"></ul>
+    </div>
+    <div>
+      <h3>Cần học hoặc làm thêm</h3>
+      <p class="muted">Chỉ đánh dấu và ghi vào CV khi bạn thật sự có kỹ năng đó. Mức tăng tính riêng cho từng kỹ năng, không cộng dồn.</p>
+      <ul id="learn" class="rows"></ul>
+    </div>
+  </div>
+
+  <h3>Tin tương tự</h3>
+  <p class="muted">Tin từ dữ liệu lịch sử, có thể đã đóng.</p>
+  <ul id="jobs" class="rows"></ul>
 </section>
 </main>
 <footer class="wrap footer"><span>IT Market</span><span>Nhập môn Khoa học dữ liệu · Đại học Bách khoa Hà Nội</span></footer>
