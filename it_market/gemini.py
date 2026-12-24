@@ -57,6 +57,10 @@ def canonical_posting(url, domain):
     except ValueError:
         return None
     path = parts.path.rstrip("/")
+    if domain not in DETAIL_PATHS:
+        from .import_board_jobs import identify
+        identity = identify(urlunsplit(("https", domain, path, "", "")))
+        return identity[1:] if identity else None
     match = DETAIL_PATHS[domain].fullmatch(path)
     if not match:
         return None

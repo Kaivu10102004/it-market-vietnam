@@ -63,7 +63,7 @@
     <h3>Sai số dự đoán theo mô hình</h3>
     <p>Sai số tuyệt đối trung bình (MAE) trên 1.177 tin kiểm tra, với cấu hình có thêm từ trong chức danh.</p>
     {{ bars(model_mae, model_mae|map(attribute='value')|max or 1, 'triệu/tháng', 2) }}
-    <p class="chart-note">Thanh ngắn hơn tương ứng với sai số thấp hơn. Màu xanh sáng đánh dấu Random Forest, mô hình dùng để ước lượng từ CV.</p>
+    <p class="chart-note">Thanh ngắn hơn tương ứng với sai số thấp hơn. Màu xanh sáng đánh dấu Stacking, mô hình mặc định có RMSE thấp nhất trên 1.177 tin kiểm tra. Voting có MAE thấp nhất.</p>
   </article>
   {% endif %}
 </div>

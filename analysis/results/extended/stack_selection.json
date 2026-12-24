@@ -1,0 +1,13 @@
+{
+  "winner": "stack",
+  "delta_mae_ci95": [
+    -0.17070776653229225,
+    0.20556510210865006
+  ],
+  "ratios": [
+    0.6277312684077099,
+    1.4199361277314893
+  ],
+  "companies": 577,
+  "snapshot": "3a7aead82a903fbae1092b1819d3ddb5f1fbc955c032b3d27eb2bedc27eba751"
+}

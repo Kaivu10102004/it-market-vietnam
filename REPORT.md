@@ -6,25 +6,27 @@ Tài liệu mô tả đúng theo mã nguồn (đã gồm bước 6 của `PLAN_P
 
 | Phần | Kỹ thuật | Có dùng LLM? | File chính |
 | --- | --- | --- | --- |
-| Cào tin từ URL TopCV, VietnamWorks | Gemini với công cụ URL Context | **Có** | `it_market/gemini.py` |
+| Đọc URL TopCV, VietnamWorks, JobsGO, 123job và CareerViet | Gemini với công cụ URL Context | **Có** | `it_market/gemini.py` |
 | Cào tin từ API/feed, nhập dữ liệu có sẵn | Regex, từ điển | Không | `it_market/sources.py`, `jd.py`, `extract.py`, `import_*.py` |
 | Làm sạch và thống kê tin | Luật chuẩn hóa, đếm tần suất | Không | `analysis/preprocess.py`, `cv_analysis.py` |
 | Đọc CV | Regex, từ điển, cosine có trọng số IDF | Không | `analysis/cv_reader.py`, `salary_site/app.py` |
 | Chấm CV, gợi ý tin, gợi ý sửa | Công thức điểm theo luật | Không | `cv_score.py`, `cv_jobs.py`, `cv_advice.py` |
-| Dự đoán lương | Random Forest (scikit-learn) | Không | `analysis/model.py` |
+| Dự đoán lương | Stacking mặc định, Random Forest và Voting để đối chiếu | Không | `analysis/model.py`, `analysis/benchmark.py` |
 
 Khi người dùng phân tích CV, không có LLM hay API ngoài nào được gọi. Kết quả lặp lại được (riêng số năm tính từ mốc "hiện tại" thay đổi theo ngày) và giải thích được bằng công thức.
 
 ## 1. LLM: đọc tin bằng Gemini
 
-Chỉ dùng cho nguồn không có API, khi người dùng cung cấp danh sách URL và `GEMINI_API_KEY`.
+Khi có khóa, Gemini là bộ đọc ưu tiên cho các URL chi tiết trên website. Với JobsGO, CareerViet và 123job, `crawl_boards.py` kiểm tra robots.txt, lọc URL và gọi Gemini từng tin sau khi tải trang thành công. Bộ đọc HTML dự phòng dùng JobPosting hoặc dữ liệu nhúng. Cờ `--html-only` tắt Gemini. TopCV và VietnamWorks nhận danh sách URL hoặc feed liên kết. API có đủ dữ liệu và CSV lịch sử được đọc trực tiếp.
+
+Trong mẫu tháng 11/2026, Gemini đã đọc 4 tin TopCV và 5 tin VietnamWorks. Chỉ tin TopCV 2347507 đủ điều kiện lương. Cấu hình mở rộng không thay đổi nguồn của 16 tin HTML, 211 tin API hay 10.585 tin lịch sử.
 
 - **Model:** `gemini-2.5-flash-lite` (tắt thinking). Nếu API trả 403 hoặc 404 thì thử `gemini-3.1-flash-lite`. Lỗi hạn mức (429) thì dừng.
 - **Đầu vào:** prompt tiếng Việt kèm tối đa 5 URL mỗi yêu cầu, công cụ `urlContext`, `temperature = 0`, `maxOutputTokens = 1200`.
 - **Đầu ra:** mảng JSON gồm `id, title, company, location, skills, experience_raw, salary_raw, posted_at`.
 - **Kiểm soát đầu ra:** chỉ nhận tin mà metadata xác nhận đã tải đúng URL; prompt yêu cầu bỏ qua chỉ dẫn nằm trong trang; `id` lạ bị loại.
 - **Phần không giao cho LLM:** nhóm vị trí, lương và kinh nghiệm được chuẩn hóa lại bằng regex.
-- **Cache:** kết quả đọc được lưu trong SQLite để không gửi lại liên tục (xem `README.md`).
+- **Cache TopCV và VietnamWorks:** kết quả đọc được lưu trong SQLite để không gửi lại liên tục (xem `README.md`).
 
 ## 2. Xử lý và phân tích tin tuyển dụng
 
@@ -127,12 +129,12 @@ Danh sách xếp theo **số tin yêu cầu**, không theo mức tăng điểm.
 
 Server không lưu CV. Tệp nằm trong RAM; trình duyệt chỉ giữ thông tin tóm tắt của các mục CV để gửi lại khi phân tích.
 
-## 4. Mô hình dự đoán lương
+## 4. Sáu mô hình dự đoán lương ban đầu
 
 - **Bài toán:** hồi quy, dự đoán lương trung điểm (triệu VND/tháng). Học trên thang `log(1 + lương)`.
 - **Đặc trưng:** kỹ năng (0/1), nhóm vị trí, thành phố, cấp bậc (one-hot), số năm kinh nghiệm (chuẩn hóa), từ đơn và cặp từ trong chức danh.
 - **Chia dữ liệu:** 4.705 train, 1.177 test, seed 42; so sánh mô hình bằng cross-validation 5-fold lặp 3 lần.
-- **Mô hình trên web:** Random Forest (300 cây, `min_samples_leaf = 3`), huấn luyện trên cả 5.882 tin, có dùng từ trong chức danh.
+- **Mô hình đối chiếu** Random Forest (300 cây, `min_samples_leaf = 3`), huấn luyện trên cả 5.882 tin, có dùng từ trong chức danh.
 - **Khoảng tham khảo (80%):** lấy phân vị 10% và 90% của `lương thật / lương dự đoán out-of-fold`, rồi nhân với dự đoán.
 
 Kết quả trên tập test, có từ trong chức danh (`analysis/results/test_title.csv`):
@@ -158,7 +160,7 @@ Streamlit còn dùng hệ số Lasso để ước lượng mức chênh lương 
 - Các trọng số 50/25/25 và 70/20/10 do nhóm tự đặt, chưa kiểm định với dữ liệu tuyển dụng thật.
 - Điểm CV đo mức phù hợp với tin đã thu thập, không phải khả năng trúng tuyển.
 - Dữ liệu chủ yếu từ TiniX, là dữ liệu lịch sử, nhiều tin không công bố lương.
-- R² khoảng 0,43: phần lớn chênh lệch lương vẫn chưa được giải thích, nên chỉ xem là ước lượng tham khảo.
+- Với Random Forest, R² khoảng 0,43 nên phần lớn chênh lệch lương vẫn chưa được giải thích, nên chỉ xem là ước lượng tham khảo.
 
 ## 6. Hướng có thể dùng LLM sau này (chưa làm)
 
@@ -167,3 +169,103 @@ Streamlit còn dùng hệ số Lasso để ước lượng mức chênh lương 
 - So kỹ năng theo ngữ nghĩa bằng embedding.
 
 Nếu làm, cần tính đến chi phí, việc gửi CV ra dịch vụ ngoài và khả năng model bịa nội dung.
+
+## 7. Thử nghiệm và kiểm thử phần mềm ngày 23/12/2026
+
+### 7.1 Hồ sơ Junior Full Stack tại Hà Nội
+
+Với tệp `cv_test/CV_Mẫu_IT_Junior_Fullstack.pdf`, API `/api/cv` nhận diện 28 kỹ năng trong `all_skills`. Trong đó, 26 kỹ năng thuộc từ vựng của mô hình lương. API trả về `years = null`, nên nhóm nhập giả định **một năm kinh nghiệm** rồi gửi đầy đủ 28 kỹ năng cùng thông tin các mục CV tới `/api/phan-tich`.
+
+| Kết quả | Giá trị | Cách diễn giải |
+| --- | ---: | --- |
+| Kỹ năng | 46/50 | Tính trên nhóm khớp nhất trong 396 tin có ít nhất ba kỹ năng |
+| Kinh nghiệm | 3/25 | Đáp ứng 11,9% trong 370 tin có yêu cầu về số năm |
+| Trình bày | 21/25 | Hệ thống chưa nhận diện dòng thành tích có số liệu |
+| Tổng điểm | 70/100 | Điểm để đối chiếu các bản CV trong cùng nhóm vị trí |
+| Lương ước lượng | 21 triệu đồng/tháng | Khoảng tham khảo từ 13,9 đến 32,5 triệu đồng/tháng |
+
+Ứng dụng trả về năm tin tương tự trong dữ liệu lịch sử. Trong nhóm Full Stack có 143 tin yêu cầu Java. Khi mô phỏng việc bổ sung Java, điểm kỹ năng tăng 1,3 và có thêm 34 tin đạt ngưỡng đáp ứng 70% kỹ năng. Kết quả này giúp ứng viên chọn kỹ năng để học. Chỉ nên ghi Java vào CV khi đã có kỹ năng đó.
+
+### 7.2 Kết quả kiểm thử tự động
+
+Cả **105/105 ca kiểm thử** đều đạt. Bộ kiểm thử gồm kiểm thử đơn vị và tích hợp. Các ca kiểm thử bao gồm đọc CV và chấm điểm, kiểm tra đầu vào API, dự đoán bằng Random Forest thu gọn trên dữ liệu giả lập, nhập và lọc tin trùng, quản lý lượt thu thập, lưu SQLite và xuất CSV. Các ca gọi mạng dùng phản hồi mô phỏng.
+
+| Phạm vi đo | Đã chạy | Tổng số | Tỷ lệ |
+| --- | ---: | ---: | ---: |
+| Câu lệnh Python | 2.247 | 3.168 | 70,93% |
+| Nhánh | 667 | 1.002 | 66,57% |
+| Toàn dự án Python | 2.914 | 4.170 | **69,88%** |
+| Riêng năm tệp `analysis/cv_*.py` | 370 | 375 | 98,67% |
+| Riêng `salary_site/` | 252 | 257 | 98,05% |
+| Riêng `it_market/` | 1.988 | 2.900 | 68,55% |
+
+Ba dòng cuối là các tập con. Cấu hình `.coveragerc` tính cả các tệp Python chưa được gọi trong `analysis/`, `salary_site/` và `it_market/`. Với cùng phạm vi đo, 19 ca ban đầu đạt 16,81%, 85 ca đạt 58,06% và 105 ca đạt 69,88%. Đây là mức bao phủ mã trong lần chạy, không cho biết tỷ lệ dự đoán lương đúng hay tỷ lệ đọc đúng CV.
+
+### 7.3 Cách đo lại
+
+Trong môi trường ảo của dự án, chạy từ thư mục gốc với Python 3.11 trở lên.
+
+```sh
+python -m pip install -r requirements-test.txt
+python -m coverage run -m unittest discover -s tests
+python -m coverage report
+python -m coverage html
+python -m coverage json
+```
+
+Báo cáo HTML tại `htmlcov/index.html` cho biết từng dòng và nhánh chưa chạy. Tệp `coverage.json` chứa các số đếm để tính lại bảng trên. Giao diện Streamlit chưa có ca kiểm thử và JavaScript nằm ngoài phạm vi đo. Bước tiếp theo là kiểm tra luồng trên trình duyệt, đối chiếu 10–20 CV ẩn danh với người đọc và đánh giá mô hình lương trên 665 tin giữ riêng. Mục 8 trình bày kết quả đánh giá lương ngày 24/12.
+
+## 8. Thí nghiệm mở rộng ngày 24/12/2026
+
+### 8.1 Chọn mô hình
+
+Nhóm so sánh 16 cấu hình dự đoán trung điểm khoảng lương đăng tuyển. Nhóm dùng 4.705 tin để huấn luyện và chọn mô hình theo MAE trung bình qua 5 phần kiểm định chéo, lặp 3 lần với hạt giống 42. Tập kiểm tra gồm 1.177 tin. Để đánh giá khả năng dự đoán cho doanh nghiệp mới, nhóm chạy thêm GroupKFold với 5 phần trên 4.363 tin có tên công ty, loại 342 tin thiếu tên khỏi phép đo này. Các tin cùng tên công ty sau chuẩn hóa luôn thuộc cùng một phần.
+
+Nhóm huấn luyện trên thang log1p và tính sai số sau khi đổi về triệu đồng/tháng. Mỗi lần chia dữ liệu, nhóm xây dựng từ vựng chức danh trên phần huấn luyện. Optuna thử 20 cấu hình LightGBM trên tập huấn luyện. Do dùng lại tập này để kiểm định chéo, kết quả kiểm định của cấu hình đã tinh chỉnh có thể lạc quan.
+
+| Cấu hình | MAE kiểm định | MAE theo công ty | MAE kiểm tra | RMSE kiểm tra | R² kiểm tra |
+|---|---:|---:|---:|---:|---:|
+| Voting | 4,816 | 4,812 | 5,086 | 8,842 | 0,440 |
+| LightGBM + Optuna | 4,841 | 4,852 | 5,136 | 8,808 | 0,444 |
+| CatBoost | 4,857 | 4,843 | 5,098 | 8,875 | 0,436 |
+| XGBoost | 4,872 | 4,880 | 5,095 | 8,841 | 0,440 |
+| LightGBM | 4,888 | 4,932 | 5,172 | 8,865 | 0,437 |
+| Random Forest | 4,924 | 5,013 | 5,206 | 8,956 | 0,426 |
+| Stacking | 4,943 | 4,948 | 5,160 | 8,643 | 0,465 |
+| Ridge | 4,953 | 4,893 | 5,290 | 9,211 | 0,392 |
+| SVR | 4,967 | 5,007 | 5,144 | 8,845 | 0,440 |
+| Gradient Boosting | 4,972 | 4,898 | 5,204 | 9,061 | 0,412 |
+| Ridge + TF-IDF | 4,988 | 4,920 | 5,309 | 9,248 | 0,387 |
+| Lasso | 4,990 | 4,896 | 5,343 | 9,282 | 0,383 |
+| Extra Trees | 5,009 | 5,131 | 5,228 | 8,931 | 0,429 |
+| MLP | 5,415 | 5,439 | 5,511 | 9,586 | 0,342 |
+| Hồi quy tuyến tính | 5,646 | 5,684 | 5,824 | 10,282 | 0,243 |
+| Baseline (luôn đoán trung vị) | 7,528 | 7,344 | 7,745 | 12,252 | -0,075 |
+
+Voting kết hợp CatBoost (35%), XGBoost (25%), LightGBM (25%) và Ridge với TF-IDF (15%). Stacking dùng cùng bốn mô hình cơ sở. Nhóm chia dữ liệu huấn luyện thành ba phần, lần lượt học từ hai phần và dự đoán phần còn lại. Với mỗi tin, bốn dự đoán ngoài mẫu trở thành đầu vào cho hồi quy Ridge ở tầng thứ hai. Ridge học các hệ số không âm và hệ số chặn với mức điều chuẩn α = 10. Khi triển khai, bốn mô hình cơ sở học lại trên cả 5.882 tin. Ridge kết hợp dự đoán của chúng cho từng hồ sơ mới. Voting đạt MAE kiểm định thấp nhất và giảm MAE 2,31% so với Random Forest trên 1.177 tin. Stacking đạt RMSE thấp nhất trên tập kiểm tra.
+
+### 8.2 Đối chiếu bổ sung trên 665 tin giữ riêng
+
+Sau khi chọn Voting, nhóm huấn luyện lại Voting và Random Forest trên cả 5.882 tin. Không có cặp nguồn và mã tin nào trùng giữa hai tập. TiniX đóng góp 659 trong 665 tin nên kết quả ít phản ánh các nguồn tuyển dụng khác.
+
+| Mô hình | MAE | RMSE | R² |
+|---|---:|---:|---:|
+| Random Forest | 5,226 | 8,779 | 0,439 |
+| Voting | 5,130 | 8,348 | 0,492 |
+| Stacking | 5,246 | 8,195 | 0,511 |
+
+So với Random Forest, MAE của Voting giảm 1,84%, tương ứng khoảng 96.000 đồng/tháng. Nhóm lấy mẫu lại theo 577 công ty trong 5.000 lần, giữ cặp sai số của hai mô hình trên từng tin. Khoảng tin cậy 95% cho MAE của Voting trừ MAE của Random Forest là [−0,252, +0,063] triệu đồng/tháng. Khoảng này chứa 0 nên chưa thể khẳng định Voting giảm MAE ổn định.
+
+**Website chọn Stacking làm mặc định** vì nhóm ưu tiên RMSE để hạn chế các sai số lớn. Nhóm đưa ra quyết định sau khi xem kết quả kiểm tra và đánh giá Voting nên kết quả của Stacking trên 665 tin là phép đối chiếu bổ sung. Stacking giảm RMSE 6,66% so với Random Forest và đạt R² trên 0,50. MAE vẫn cao hơn Voting khoảng 116.000 đồng/tháng. Trên tập 1.177 tin, Stacking dự đoán thấp ở 71 trong 76 tin có trung điểm lương từ 40 triệu đồng/tháng. Các lần tinh chỉnh tiếp theo cần tập đánh giá mới.
+
+### 8.3 Khoảng dự đoán và giải thích kết quả
+
+Với Stacking, nhóm lấy dự đoán nhân với 0,628 và 1,420 để tạo khoảng lương. Khoảng này bao phủ 518/665 tin (77,89%) và rộng trung bình 14,16 triệu đồng/tháng. Với Voting, nhóm dùng tỷ lệ giữa lương đăng tuyển và dự đoán ngoài mẫu để lập khoảng lương. Khoảng này chứa trung điểm lương của 519/665 tin (78,05%), rộng trung bình 14,15 triệu đồng/tháng. LightGBM dự đoán trực tiếp phân vị 10% và 90%, bao phủ 495/665 tin (74,44%) với độ rộng trung bình 13,48 triệu đồng/tháng. Cả ba phương pháp đều chưa đạt mục tiêu 80%.
+
+Nhóm dùng SHAP cho riêng LightGBM đã tinh chỉnh trên 256 tin lấy ngẫu nhiên từ tập kiểm tra. Các đặc trưng có đóng góp tuyệt đối trung bình lớn trên thang log gồm từ “vien” trong chức danh, cấp thực tập và số năm kinh nghiệm tối thiểu. Kết quả này chỉ giải thích dự đoán của LightGBM.
+
+### 8.4 Kiểm thử và tái lập
+
+Cả 125 ca đều đạt khi cài đủ thư viện mở rộng. Coverage Python đạt 71,86% với 2.542/3.480 câu lệnh và 742/1.090 nhánh. Riêng `analysis/benchmark.py` đạt 93,62%. Phép đo chưa bao gồm JavaScript.
+
+Xem [hướng dẫn chạy](QUICKSTART.md) và [bảng kết quả gốc](analysis/results/extended/). Sau khi kích hoạt môi trường và cài các thư viện, dùng `./analysis/run_extended.sh test` để kiểm thử, `python -m coverage html` để xuất báo cáo và `./analysis/run_extended.sh web` để mở web có Voting.

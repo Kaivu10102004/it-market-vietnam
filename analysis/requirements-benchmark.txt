@@ -1,0 +1,3 @@
+-r ../salary_site/requirements.txt
+optuna==5.1.0
+shap==0.54.1

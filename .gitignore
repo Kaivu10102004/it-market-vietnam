@@ -6,3 +6,8 @@ __pycache__/
 .env
 
 !/data/job-board-holdout.csv
+
+.coverage
+.coverage.*
+htmlcov/
+coverage.json

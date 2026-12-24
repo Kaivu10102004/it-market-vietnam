@@ -206,6 +206,7 @@ function render(data) {
     baseline = {role: latest.role, score: latest};
   }
   renderScore(latest);
+  document.querySelector("#salary-model").textContent = ({stack: "(Stacking)", vote: "(Voting)", rf: "(Random Forest)"})[data.salary_model];
   document.querySelector("#point").textContent = format.format(data.salary.estimate);
   document.querySelector("#range").textContent = `${format.format(data.salary.low)}–${format.format(data.salary.high)}`;
   const market = data.market.salary;

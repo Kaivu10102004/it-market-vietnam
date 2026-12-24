@@ -1,6 +1,7 @@
 import io
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "salary_site"))
@@ -26,7 +27,7 @@ Java, MySQL
 class AnalyzeApiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        site.model = FakeModel()
+        cls.enterClassContext(patch.object(site, "stacking_model", FakeModel()))
         cls.client = site.app.test_client()
 
     def read_cv(self):
@@ -57,6 +58,26 @@ class AnalyzeApiTest(unittest.TestCase):
     def test_bad_input(self):
         for bad in (self.profile(skills=[{}]), self.profile(cv={"contact": 1}), self.profile(role="x"), []):
             self.assertEqual(self.client.post("/api/phan-tich", json=bad).status_code, 400)
+
+    def test_voting_is_opt_in_and_does_not_change_cv_score(self):
+        data = self.profile(cv=self.read_cv()["cv"])
+        variant = dict(data, salary_model="vote")
+        with patch.object(site, "VOTING_ENABLED", False):
+            self.assertEqual(self.client.post("/api/phan-tich", json=variant).status_code, 400)
+        with patch.object(site, "VOTING_ENABLED", True), patch.object(site, "voting_model", FakeModel()):
+            original = self.client.post("/api/phan-tich", json=data).json
+            changed = self.client.post("/api/phan-tich", json=variant).json
+            self.assertEqual((original["salary_model"], changed["salary_model"]), ("stack", "vote"))
+            self.assertEqual(original["score"], changed["score"])
+            self.assertIn('value="vote"', self.client.get("/").get_data(as_text=True))
+
+    def test_stacking_default_and_cache(self):
+        with patch.object(site, "stacking_model", None), patch("benchmark.EnsembleSalaryModel") as factory:
+            factory.return_value = FakeModel()
+            for data in [self.profile(), self.profile(salary_model="stack")]:
+                self.assertEqual(self.client.post("/api/phan-tich", json=data).json["salary_model"], "stack")
+            factory.assert_called_once_with(site.training_data, "stack")
+            self.assertIn('value="stack" selected', self.client.get("/").get_data(as_text=True))
 
     def test_old_salary_api(self):
         response = self.client.post("/api/luong", json=self.profile())

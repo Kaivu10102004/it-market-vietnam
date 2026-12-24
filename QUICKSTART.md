@@ -100,3 +100,44 @@ python -m unittest discover -s tests
 
 - `README.md`: cấu trúc thư mục, nguồn dữ liệu, cách thu thập và nhập bổ sung.
 - `PLAN_PHAN_TICH_CV.md`: kế hoạch và tiến độ phần phân tích CV.
+
+## Đo coverage Python
+
+Từ thư mục gốc, kích hoạt môi trường ảo rồi chạy các lệnh sau với Python 3.11 trở lên.
+
+```sh
+python -m pip install -r requirements-test.txt
+python -m coverage run -m unittest discover -s tests
+python -m coverage report
+python -m coverage html
+python -m coverage json
+```
+
+Mở `htmlcov/index.html` để xem từng dòng và nhánh chưa chạy. Tệp `coverage.json` ghi riêng tỷ lệ dòng lệnh và tỷ lệ nhánh. Cột `Cover` của báo cáo tổng hợp tính cả hai. Cấu hình `.coveragerc` đo toàn bộ mã Python trong `analysis/`, `salary_site/` và `it_market/`, kể cả tệp chưa được gọi. JavaScript, CSS và HTML nằm ngoài phép đo này.
+
+Để xem riêng phần phân tích CV và website Flask sau khi chạy toàn bộ test, dùng `python -m coverage report --include="analysis/cv_*.py,salary_site/*.py"`.
+
+Các test Flask đọc `data/job-features.csv` của dự án khi nạp ứng dụng. Test mô hình chạy Random Forest nhỏ trên dữ liệu giả lập. Test thu thập mô phỏng phản hồi mạng và dùng thư mục tạm cho SQLite và CSV. Không cần bật server hay cung cấp API key.
+
+## Thí nghiệm lương mở rộng và chế độ Voting
+
+Dùng Python 3.12 trong môi trường ảo. Từ thư mục gốc, cài bộ phụ thuộc mở rộng một lần. Flask mặc định dùng Stacking và cho phép chuyển sang Random Forest. Lệnh dưới đây bật thêm Voting.
+
+```sh
+python -m pip install -r analysis/requirements-benchmark.txt -r requirements-test.txt
+./analysis/run_extended.sh web
+```
+
+Mở http://127.0.0.1:8766/#uoc-luong. Ở lần dự đoán đầu tiên cho mỗi mô hình, ứng dụng sẽ huấn luyện trên dữ liệu hiện tại. Chọn Voting chỉ thay đổi kết quả lương. API nhận trường tùy chọn `salary_model` với giá trị `stack` (mặc định), `rf` hoặc `vote` khi bật Voting.
+
+Các lệnh độc lập sau chạy lại kiểm thử và thí nghiệm. Thí nghiệm ghi đè các bảng tương ứng trong `analysis/results/extended/`. Dùng `--holdout` để đo lại kết quả cuối cùng trên 665 tin cho mô hình dẫn đầu theo MAE và cho Stacking. Các tệp có tiền tố `stack_` lưu kết quả đối chiếu bổ sung của Stacking. Nếu bỏ cờ này, lệnh chỉ cập nhật các bảng phát triển và giữ nguyên kết quả đánh giá cuối của lần trước.
+
+```sh
+./analysis/run_extended.sh test
+python -m coverage report
+python -m coverage html
+python -m coverage json
+./analysis/run_extended.sh --trials 20 --workers 4 --holdout
+```
+
+Trên macOS, script dùng thư viện OpenMP đi kèm scikit-learn nếu có. Nếu máy thiếu OpenMP, cài `libomp` trước khi chạy. Trên Windows PowerShell, dùng `$env:IT_MARKET_VOTING="1"` rồi chạy `python salary_site/app.py`. Chạy thí nghiệm bằng `python analysis/benchmark.py --trials 20 --workers 4 --holdout`. Đặt `$env:IT_MARKET_FULL_TESTS="1"` khi chạy kiểm thử mở rộng.

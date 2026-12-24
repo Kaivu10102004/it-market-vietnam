@@ -17,7 +17,8 @@ from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit, urlun
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from .extract import extract_experience, extract_role, fold
+from . import gemini
+from .extract import extract_experience, extract_role, fold, normalize_skills
 from .import_board_jobs import PLATFORMS, convert, identify, read_csv
 from .jd import extract_description
 
@@ -142,7 +143,7 @@ VIETNAM_PLACES = re.compile(
 )
 
 
-def parse_123job(url, page):
+def active_123job(url, page):
     marker = re.search(r"\bwindow\.__job\s*=\s*(?=\{)", page.html)
     if not marker:
         return None
@@ -151,7 +152,14 @@ def parse_123job(url, page):
     except ValueError:
         return None
     identity = identify(url)
-    if post.get("hashSlug") != identity[1] or post.get("isExpired") is not False:
+    if not isinstance(post, dict) or post.get("hashSlug") != identity[1] or post.get("isExpired") is not False:
+        return None
+    return post
+
+
+def parse_123job(url, page):
+    post = active_123job(url, page)
+    if not post:
         return None
     title = str(post.get("title") or "").strip()
     company = str(post.get("company") or "").strip()
@@ -231,7 +239,28 @@ def expand_pages(urls, pages):
     return list(dict.fromkeys(entries))
 
 
-def crawl(entries, limit, allow_careerviet, salary_only, existing=()):
+def gemini_row(identity, result):
+    """Accept only verified postings and preserve the board CSV contract."""
+    def field_value(name):
+        value = result.get(name)
+        return value.strip() if isinstance(value, str) else ""
+
+    title, company, location = map(field_value, ("title", "company", "location"))
+    if not (company and extract_role(title) and VIETNAM_PLACES.search(fold(location))):
+        return None
+    posted = field_value("posted_at")
+    if posted:
+        try:
+            posted = date.fromisoformat(posted).isoformat()
+        except ValueError:
+            posted = ""
+    return dict(url=identity[2], title=title, company=company, location=location,
+                salary=field_value("salary_raw"), experience=field_value("experience_raw"),
+                skills="|".join(normalize_skills(result.get("skills"))), posted_at=posted)
+
+
+def crawl(entries, limit, allow_careerviet, salary_only, existing=(), *, gemini_key=None):
+    model = gemini.MODEL
     robots = {}
     blocked = set()
     visited = set()
@@ -287,7 +316,29 @@ def crawl(entries, limit, allow_careerviet, salary_only, existing=()):
             counts[f"{domain} trang danh sách đã đọc"] += 1
             queue.extend(dict.fromkeys(discovered))
             continue
-        row = parse_job(identity[2], page)
+        if gemini_key and domain == "123job.vn" and not active_123job(identity[2], page):
+            counts["123job thiếu mã khớp hoặc đã đóng"] += 1
+            continue
+        row = None
+        if gemini_key:
+            batch = {identity[1]: identity[2]}
+            try:
+                response, model = gemini.batch_with_fallback(batch, model, gemini_key)
+                results, _, _ = gemini.parse_batch(response, batch, domain)
+                row = gemini_row(identity, results.get(identity[1], {}))
+            except (ValueError, OSError, TypeError, AttributeError) as error:
+                counts["lỗi Gemini, chuyển sang HTML"] += 1
+                if "HTTP 429" in str(error):
+                    gemini_key = None
+                    counts["dừng Gemini do hết hạn mức"] += 1
+            if row and salary_only and not convert(row, None)[0]:
+                row = None
+        if row:
+            counts["đọc bằng Gemini"] += 1
+        else:
+            row = parse_job(identity[2], page)
+            if row:
+                counts["đọc bằng HTML"] += 1
         if not row:
             counts["thiếu tin IT Việt Nam có cấu trúc"] += 1
             continue
@@ -338,6 +389,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--authorized-careerviet", action="store_true", help="Đã được CareerViet cho phép thu tự động")
     parser.add_argument("--salary-only", action="store_true")
+    parser.add_argument("--html-only", action="store_true",
+                        help="Chỉ đọc HTML tại chỗ, không gửi URL tin chi tiết đến Gemini")
     args = parser.parse_args()
     if not args.urls and not args.saved:
         parser.error("Cần URL trực tuyến hoặc ít nhất một cặp --saved URL HTML.")
@@ -350,8 +403,14 @@ def main():
                  if (identity := identify(row["source_url"] or ""))}
     except (OSError, ValueError) as error:
         parser.error(str(error))
+    key = None
+    if args.urls and not args.html_only and gemini.configured():
+        try:
+            key = gemini.api_key()
+        except (OSError, ValueError):
+            print("Không đọc được cấu hình Gemini. Dùng HTML.")
     rows, rejected = crawl(expand_pages(args.urls, args.pages), args.limit,
-                           args.authorized_careerviet, args.salary_only, known)
+                           args.authorized_careerviet, args.salary_only, known, gemini_key=key)
     for url, file in args.saved:
         identity = identify(url)
         if not identity:

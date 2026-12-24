@@ -12,7 +12,7 @@
 | --- | --- |
 | Thu thập và nhập dữ liệu | Có CLI và dashboard theo dõi lượt thu. Công cụ đọc API, feed được cấp quyền và trang chi tiết qua Gemini. Có công cụ đọc trang tuyển dụng và ghép dữ liệu lịch sử từ các nguồn như VietJobs, Vn-IT-Job và TiniX. |
 | Làm sạch và thống kê | Từ 10.821 tin đầu vào, quy trình giữ 10.782 tin sau lọc và loại trùng. Có 9.705 tin thuộc 15 nhóm vị trí IT và 6.729 tin IT có kỹ năng chính. Streamlit cho phép xem chất lượng dữ liệu, lọc kỹ năng và khám phá mô hình. |
-| Đánh giá lương | Có 5.882 tin IT đủ hai cận lương và kinh nghiệm tối thiểu. Chia 4.705 tin huấn luyện và 1.177 tin kiểm tra. Random Forest có thêm từ trong chức danh đạt MAE 5,21 triệu đồng/tháng. |
+| Đánh giá lương | Có 5.882 tin IT đủ hai cận lương và kinh nghiệm tối thiểu. Chia 4.705 tin huấn luyện và 1.177 tin kiểm tra. Trong 16 cấu hình, Stacking có RMSE thấp nhất (8,643 triệu đồng/tháng) và R² cao nhất (0,465). Website dùng Stacking làm mặc định. |
 | Website IT Market | Hiển thị báo cáo PDF, biểu đồ kỹ năng, phân bố lương và sai số mô hình. Người dùng tải CV PDF có văn bản, DOCX hoặc TXT, sửa thông tin được gợi ý rồi nhận mức lương ước lượng và khoảng tham khảo. CV tải lên được xử lý trong bộ nhớ. |
 
 ## Cấu trúc thư mục
@@ -201,6 +201,10 @@ tương ứng trong `data/` bằng kết quả đã duyệt. Giữ tệp đánh 
 `job-features.csv` để mô hình ứng dụng không dùng nó khi huấn luyện.
 
 ### Thu thập bằng dòng lệnh
+
+Với JobsGO, 123job và CareerViet khi được phép, `crawl_boards` ưu tiên Gemini URL Context nếu đã đặt `GEMINI_API_KEY` hoặc `GEMINI_ENV_FILE`. Trình thu thập kiểm tra quyền truy cập rồi tải trang. Mỗi yêu cầu Gemini chỉ gửi mã tin và URL chi tiết đã bỏ tham số truy vấn. Có thể phát sinh phí API. Dùng `--html-only` để chỉ phân tích HTML cục bộ. Chế độ `--saved` luôn đọc tại chỗ.
+
+Nếu thiếu khóa, kết quả không hợp lệ hoặc Gemini báo lỗi, trình thu thập dùng HTML đã tải. Với `--salary-only`, nếu dữ liệu Gemini không đạt điều kiện mẫu lương, chương trình thử lại bằng bộ đọc HTML. Khi Gemini trả 429, chương trình dừng gọi Gemini trong lượt hiện tại. Khi chính website trả 401, 403 hoặc 429, trình thu thập dừng nguồn đó.
 
 ```sh
 python3 -m it_market.crawl_boards \

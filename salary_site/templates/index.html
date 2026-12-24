@@ -63,6 +63,15 @@
           <label>Cấp bậc<select name="level" required>{% for level in levels %}<option{% if level == "Không nêu" %} selected{% endif %}>{{ level }}</option>{% endfor %}</select></label>
           <label>Số năm kinh nghiệm<input name="years" type="number" min="0" max="50" step="0.1" required placeholder="Ví dụ 2"></label>
         </div>
+        <label>Mô hình ước lượng lương
+          <select name="salary_model">
+            <option value="stack" selected>Stacking (mặc định)</option>
+            <option value="rf">Random Forest</option>
+            {% if voting_enabled %}
+            <option value="vote">Voting (thử nghiệm)</option>
+            {% endif %}
+          </select>
+        </label>
         <fieldset><legend>Kỹ năng</legend>
           <label class="visually-hidden" for="skill-search">Lọc kỹ năng</label>
           <input type="search" id="skill-search" placeholder="Tìm kỹ năng">
@@ -87,7 +96,7 @@
   </div>
 
   <div class="salary-box">
-    <h3>Lương đăng tuyển ước lượng</h3>
+    <h3>Lương đăng tuyển ước lượng <span id="salary-model"></span></h3>
     <p><strong id="point"></strong> triệu đồng/tháng, khoảng tham khảo <strong id="range"></strong></p>
     <p id="market-salary" class="muted"></p>
   </div>

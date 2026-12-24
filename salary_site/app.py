@@ -1,12 +1,22 @@
 """Website báo cáo và dự đoán lương từ thông tin tuyển dụng."""
 import io
 import math
+import os
 import re
 import sys
 import zipfile
 from collections import Counter
 from pathlib import Path
 from threading import Lock
+
+# dyld reads its fallback search path at startup, before LightGBM loads.
+if __name__ == "__main__" and sys.platform == "darwin":
+    import sysconfig
+    omp = Path(sysconfig.get_path("platlib")) / "sklearn" / ".dylibs"
+    search = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "/usr/local/lib:/usr/lib")
+    if (omp / "libomp.dylib").is_file() and str(omp) not in search.split(":"):
+        env = dict(os.environ, DYLD_FALLBACK_LIBRARY_PATH=f"{omp}:{search}")
+        os.execve(sys.executable, [sys.executable, *sys.argv], env)
 
 import pandas as pd
 from docx import Document
@@ -70,6 +80,9 @@ skill_patterns = {
 skill_aliases_values = {item for value in skill_aliases.values()
                         for item in (value if isinstance(value, list) else [value])}
 model = None
+voting_model = None
+stacking_model = None
+VOTING_ENABLED = os.environ.get("IT_MARKET_VOTING") == "1"
 model_lock = Lock()
 
 ROLE_HINTS = {
@@ -142,7 +155,7 @@ def index():
     skill_count, top_skills = skill_chart(skill_jobs, role)
     return render_template(
         "index.html", roles=roles, cities=cities, levels=levels, skills=sorted(cv_vocabulary),
-        has_report=REPORT.is_file(), skill_role=role, skill_roles=skill_roles,
+        voting_enabled=VOTING_ENABLED, has_report=REPORT.is_file(), skill_role=role, skill_roles=skill_roles,
         skill_count=skill_count, top_skills=top_skills, salary_hist=salary_hist,
         experience_salary=experience_salary, model_mae=model_mae,
         salary_sample=len(training_data), skill_sample=len(skill_jobs),
@@ -196,18 +209,33 @@ def parse_profile(data, allowed_skills):
             or not isinstance(skills, list)
             or any(not isinstance(skill, str) or skill not in allowed_skills for skill in skills)):
         raise ValueError("Kiểm tra chức danh, vị trí, thành phố, cấp bậc và kỹ năng.")
-    return {"title": title.strip(), "role": role, "city": city, "level": level,
+    selected = data.get("salary_model", "stack")
+    if selected not in ("stack", "rf") and not (VOTING_ENABLED and selected == "vote"):
+        raise ValueError("Mô hình lương không khả dụng.")
+    return {"salary_model": selected, "title": title.strip(), "role": role, "city": city, "level": level,
             "years": years, "skills": sorted(set(skills))}
 
 
 def predict_salary(profile):
-    global model
+    global model, voting_model, stacking_model
     with model_lock:
-        if model is None:
-            model = SalaryModel(training_data, "rf", use_title=True)
+        if profile.get("salary_model", "stack") == "stack":
+            if stacking_model is None:
+                from benchmark import EnsembleSalaryModel
+                stacking_model = EnsembleSalaryModel(training_data, "stack")
+            active = stacking_model
+        elif profile.get("salary_model") == "vote":
+            if voting_model is None:
+                from benchmark import EnsembleSalaryModel
+                voting_model = EnsembleSalaryModel(training_data)
+            active = voting_model
+        else:
+            if model is None:
+                model = SalaryModel(training_data, "rf", use_title=True)
+            active = model
     # Mô hình lương chỉ biết từ vựng riêng của nó.
     skills = [skill for skill in profile["skills"] if skill in vocabulary]
-    point, low, high = model.predict(profile["role"], profile["city"], profile["level"],
+    point, low, high = active.predict(profile["role"], profile["city"], profile["level"],
                                      profile["years"], skills, profile["title"])
     return {"estimate": round(float(point), 1), "low": round(float(low), 1), "high": round(float(high), 1)}
 
@@ -256,7 +284,7 @@ def analyze():
     market = analyze_market(it_jobs, role, skills)
     return jsonify(
         score={"role": role, "total": total, "parts": parts},
-        salary=predict_salary(profile),
+        salary=predict_salary(profile), salary_model=profile["salary_model"],
         market={key: market[key] for key in ("jobs", "skill_jobs", "small_sample", "salary")},
         jobs=recommend_jobs(it_jobs, role, skills, years, profile["city"]),
         fixes=None if facts is None else fixes_from(facts),

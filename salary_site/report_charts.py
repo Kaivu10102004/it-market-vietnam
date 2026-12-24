@@ -47,10 +47,12 @@ def salary_charts(training_data):
 
 
 def model_chart(results_dir):
-    path = results_dir / "test_title.csv"
+    path = results_dir / "extended" / "test.csv"
+    if not path.is_file():
+        path = results_dir / "test_title.csv"
     if not path.is_file():
         return []
-    results = pd.read_csv(path).sort_values("MAE")
+    results = pd.read_csv(path).rename(columns={"model": "Mô hình"}).sort_values("MAE")
     results["Mô hình"] = results["Mô hình"].replace({"Baseline (luôn đoán trung vị)": "Dự đoán trung vị"})
-    return [{"label": label, "value": float(mae), "selected": key == "rf"}
+    return [{"label": label, "value": float(mae), "selected": key == ("stack" if "stack" in results.key.values else "rf")}
             for label, mae, key in zip(results["Mô hình"], results.MAE, results.key)]
